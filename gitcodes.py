@@ -948,6 +948,46 @@ def activity_graph(per):
             + panel(0, 'pc', '回', 'コミットの回数', 'コミットした日') + panel(1, 'pf', 'ファイル', '更新したファイルの数', '更新した日') + '</div>\n')
 
 
+def build_images(ps):
+    """画像の一覧 (/images/): 各プロジェクトのサイト本体に置いてある画像を、小さく並べて見るページ。
+    どこからもリンクしていない (持ち主の確認用。検索にも載せない)。gitcodes が作るフォルダ (source・releases・issues) の中は見ない"""
+    body, total, nav = '', 0, []
+    for p in ps:
+        files = []
+        for root, dirs, names in os.walk(p.root):
+            if root == p.root:
+                dirs[:] = [d for d in dirs if d not in ('source', 'releases', 'issues')]
+            dirs.sort()
+            for n in sorted(names):
+                if n.lower().endswith(IMG):
+                    f = os.path.join(root, n)
+                    files.append((os.path.relpath(f, p.root), os.path.getsize(f)))
+        if not files:
+            continue
+        total += len(files)
+        nav.append(f'<a href="#{esc(p.name)}">{esc(p.cfg["title"])}</a>')
+        cells = ''.join(f'<a href="{p.url}{q(rel)}" title="{esc(rel)}"><span><img src="{p.url}{q(rel)}" alt="" loading="lazy"></span>'
+                        f'<b>{esc(rel)}</b><i>{n / 1024:,.0f} KB</i></a>' for rel, n in files)
+        body += (f'<h2 id="{esc(p.name)}"><a href="{p.url}">{esc(p.cfg["title"])}</a> <span class="badge">{len(files)}</span></h2>\n'
+                 f'<div class="imgs">{cells}</div>\n')
+    nav = ' ・ '.join(nav)
+    write(os.path.join(WEBROOT, 'images', 'index.html'), redact(f'''<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex"><title>画像の一覧 · GitCodes</title><link rel="stylesheet" href="{css_href()}">
+<style>
+h2{{font-size:16px;margin:28px 0 10px}}h2 .badge{{margin-left:4px}}
+.imgs{{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}}
+.imgs a{{display:flex;flex-direction:column;border:1px solid var(--bd);border-radius:6px;overflow:hidden;color:var(--fg);font-size:11px;min-width:0}}
+.imgs a:hover{{border-color:var(--link);text-decoration:none}}
+.imgs span{{display:flex;align-items:center;justify-content:center;height:120px;padding:6px;background:repeating-conic-gradient(var(--sub) 0 25%,var(--bg) 0 50%) 0 0/16px 16px}}
+.imgs img{{max-width:100%;max-height:100%;object-fit:contain}}
+.imgs b{{font-weight:400;padding:4px 8px 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:rtl;text-align:left}}
+.imgs i{{font-style:normal;color:var(--mut);padding:0 8px 5px}}
+</style></head><body>
+{topbar()}
+<main><div class="wrap"><p class="note">各プロジェクトのサイトに置いてある画像 (全部で {total} 枚)。クリックすると元の大きさで開きます。</p><p class="note">{nav}</p>
+{body}</div></main></body></html>'''))
+
+
 def build_portal():
     """一番上のページ: プロジェクトの一覧"""
     ps = listed()
@@ -991,6 +1031,7 @@ def build_portal():
     with open(os.path.join(HOME, 'portal.html'), encoding='utf-8') as f:
         tpl = f.read()
     icon = 'data:image/svg+xml,' + quote('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#1f2328"/><path d="M19.5 10.5 25 16l-5.5 5.5M12.5 10.5 7 16l5.5 5.5" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>')
+    build_images(ps)
     write(os.path.join(WEBROOT, 'index.html'), redact(tpl.replace('{{projects}}', body).replace('{{side}}', side).replace('{{feed}}', feed).replace('{{activity}}', activity_graph(per)).replace('{{script}}', REL_JS).replace('{{css}}', css_href()).replace('{{count}}', str(len(ps))).replace('{{footer}}', site_footer(ps)).replace('{{favicon}}', icon)))
     inject_footers(ps)
     publish_css()
@@ -1000,7 +1041,7 @@ def build_portal():
 HOOK = '#!/bin/sh\n# GitCodes: push されたらページを作り直す\nexec {exe} hook\n'
 
 
-RESERVED = ('api', 'gitcodes.css', 'index.html', 'CLAUDE.md', 'AGENTS.md')
+RESERVED = ('api', 'images', 'gitcodes.css', 'index.html', 'CLAUDE.md', 'AGENTS.md')
 
 
 def cmd_init(name, quiet=False):
