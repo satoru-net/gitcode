@@ -38,16 +38,19 @@ footer{border-top:1px solid var(--line);padding:32px 0 48px;color:var(--sub);fon
 footer p{margin:4px 0}
 
 /* トップの画像: 同じ場所で、タップ・クリックで次の画面に替わる */
-.gal{max-width:880px;margin:40px auto 0;cursor:pointer;-webkit-tap-highlight-color:transparent;outline:none}
-.gal:focus-visible .gal-stage{box-shadow:0 0 0 3px var(--accent),var(--shadow)}
-.gal-stage{position:relative;aspect-ratio:1100/700;border-radius:12px;border:1px solid var(--line);background:#fff;box-shadow:var(--shadow);overflow:hidden;user-select:none}
+.gal{max-width:880px;margin:40px auto 0;-webkit-tap-highlight-color:transparent;outline:none}
+.gal-stage:focus-visible{box-shadow:0 0 0 3px var(--accent),var(--shadow)}
+.gal-stage{position:relative;cursor:pointer;outline:none;aspect-ratio:1100/700;border-radius:12px;border:1px solid var(--line);background:#fff;box-shadow:var(--shadow);overflow:hidden;user-select:none}
 .gal-slide{position:absolute;inset:0;margin:0;opacity:0;transition:opacity .45s ease}
 .gal-slide.is-on{opacity:1}
 .gal-slide img{display:block;width:100%;height:100%;object-fit:cover;object-position:top;pointer-events:none}
 .gal-slide figcaption{position:absolute;left:0;right:0;bottom:0;padding:8px 14px;font-size:13.5px;color:#fff;background:linear-gradient(transparent,rgba(0,0,0,.6));text-align:left}
-.gal-dots{display:flex;gap:8px;justify-content:center;margin-top:14px}
-.gal-dots i{width:8px;height:8px;border-radius:50%;background:#c9ced8;transition:background .2s,transform .2s}
-.gal-dots i.is-on{background:var(--accent);transform:scale(1.25)}
+.gal-thumbs{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:14px}
+.gal-thumbs a{display:flex;flex-direction:column;min-width:0;text-align:left;color:var(--fg);font-size:12.5px;line-height:1.45;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--card);transition:border-color .15s,box-shadow .15s}
+.gal-thumbs a:hover{text-decoration:none;border-color:var(--accent)}
+.gal-thumbs a.is-on{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent)}
+.gal-thumbs img{display:block;width:100%;aspect-ratio:1100/700;object-fit:cover;object-position:top;border-bottom:1px solid var(--line)}
+.gal-thumbs b{padding:7px 10px 0}.gal-thumbs span{padding:0 10px 8px;color:var(--sub)}
 
 @media (max-width:760px){
  .wrap{padding:0 18px}
@@ -60,5 +63,5 @@ footer p{margin:4px 0}
  section{padding:40px 0}
  .links{flex-direction:column}.links .btn{justify-content:center}
  ol.steps li{padding:12px 14px 12px 52px}
- .gal{margin-top:28px}.gal-slide figcaption{font-size:12px;padding:6px 10px}
+ .gal{margin-top:28px}.gal-thumbs{grid-template-columns:repeat(2,1fr);gap:10px}.gal-slide figcaption{font-size:12px;padding:6px 10px}
 }
