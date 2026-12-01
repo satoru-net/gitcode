@@ -40,6 +40,30 @@ GitCodes は、`git push` されたリポジトリから GitHub 風の静的な�
    ただし `[redact]` は**保険であって、保証ではない**。伏せるのは、リポジトリの中の文字のファイルと、gitcodes が作るページ・ZIP・clone 用リポジトリだけ。
    プロジェクトが置くサイト本体・リリースのファイル・画像などのバイナリ・書き方を変えたもの (エンコードしたものなど) は伏せられない。
 
+## 入れる前に、持ち主に質問すること (AI へ)
+
+外に向けて開くものは、**どれも「開かない」が既定**。AI は自分で決めずに、次のことを持ち主に質問して、答えをもらってから設定する。
+質問するときは、選択肢とそれぞれの意味 (何が外から使えるようになるか) を添える。答えが無い項目は、いちばん上の選択肢 (閉じた側) にする。
+
+1. **API をどうするか**
+   - 使わない (既定): API を動かさない。プロジェクトは、ssh で入れる管理者が `git push` と rsync で送る。外に開くのは静的なページだけ。
+     このとき、ページの上の「コードを検索」は動かない (検索は API の機能)。
+   - 自分だけが使う: API を動かすが、申請は受け付けない (`requests = "closed"`)。管理者がサーバーで `gitcodes token <name>` して出したトークンだけが使える。
+   - ほかの人の申請も受け付ける: `requests = "open"`。だれでも申請を送れる。公開されるのは、持ち主が `gitcodes approve` したものだけ。
+     「安全のために」の 1・2 を持ち主に説明してから選んでもらう。
+2. **自動承認 (`auto_approve`) を使うか**
+   - 使わない (既定): 空のまま。
+   - 持ち主の固定のアドレスだけ: そのアドレスを持ち主に聞いて書く。CDN やプロキシを通すサイトでは、`real_ip` の設定が済むまで使わない (「安全のために」の 4)。
+3. **CDN やプロキシを通すか** (通すなら、本当の接続元を取り出す設定が要る。API を使わないなら関係ない)
+4. **履歴を公開するか** (プロジェクトごと)
+   - 履歴なしの 1 コミットだけ (`clone = "snapshot"`): 過去のコミットやメールアドレスを出したくないとき。迷ったらこちら。
+   - 全履歴 (`clone = "mirror"`。設定を書かないときの既定): 履歴の中に出したくないものが無いと、持ち主が確かめたとき。
+5. **伏せる文字列 (`[redact]`)**: サーバーのアドレスなど、公開したくない文字列があるか。
+6. **基本の値**: サイトの URL・公開フォルダ・push 先の置き場所・持ち主として出す名前・問い合わせ先 (Issues の行き先)。
+7. **だれの権限で動かすか**: root のままか、専用のユーザーを作るか (「安全のために」の 6)。
+
+設定したあとは、何を開いて何を閉じたかを、持ち主に一覧で報告する。あとから開くものを増やすときも、同じように質問する。
+
 ## どこに何があるか
 
 以下、GitCodes を置いたフォルダを `/opt/gitcodes`、push 先を `<store>`、公開フォルダを `<webroot>` と書く (`<store>` と `<webroot>` は `site.toml` で決める)。
@@ -62,14 +86,15 @@ GitCodes は、`git push` されたリポジトリから GitHub 風の静的な�
 
 1. Python 3.12 (上の「前提と限界」を参照)・git・Web サーバー (nginx など) があることを確かめる。
 2. 置く: `git clone https://git.satoru.net/gitcodes/source/gitcodes.git /opt/gitcodes`
-3. 設定: `cp site.example.toml site.toml` して、`url`・`webroot`・`store`・`owner` を書き換える。
+3. 設定: `cp site.example.toml site.toml` して、上の質問の答えに合わせて書き換える (`url`・`webroot`・`store`・`owner`・`requests`・`auto_approve`・`[redact]`)。
 4. コマンド: `ln -s /opt/gitcodes/gitcodes.py /usr/local/bin/gitcodes`
 5. Web サーバー: `examples/nginx.conf` を元に、`<webroot>` を配る。大事な点は 3 つ。
    - `/<name>/source/raw/` は `text/plain` で返す (置かれた HTML をページとして動かさない)。
    - `.git/` の中はそのまま返す (dumb HTTP の `git clone` 用)。
    - API を使うなら `/api/` を `127.0.0.1:8791` に渡し、`X-Real-IP` を必ず Web サーバーが上書きする (下の「安全のために」の 3)。
    - SELinux のあるサーバーでは、gitcodes が公開フォルダに `chcon` で読み取り用のラベルを付ける (`chcon` があれば自動)。
-6. API を使うなら: `examples/gitcodes-api.service` を元に systemd に入れる (書き込めるのは `<store>`・`<webroot>`・`state/` だけにする)。
+6. API を使うと持ち主が答えたときだけ: `examples/gitcodes-api.service` を元に systemd に入れる (書き込めるのは `<store>`・`<webroot>`・`state/` だけにする)。
+   使わないなら、nginx の `/api/` の部分も入れない。
 7. プロジェクトを作る: `gitcodes init <name>` → 手元から `git push` (下を参照)。
 8. 元のサイト (git.satoru.net) 向けの言葉が、コードの中に直接入っている。自分のサイト用に書き換える (`grep -n satoru gitcodes.py api.py` で探せる):
    - `gitcodes.py`: 共通フッター `site_footer()` と各ページの下の帯 (運営者の名前・X へのリンク)、Issues のページの既定の文面、`snapshot_author` の既定のメールアドレス。
@@ -107,7 +132,8 @@ GitCodes は、`git push` されたリポジトリから GitHub 風の静的な�
    トークンを、リポジトリ・スクリプト・ログ・AI との会話に書かない。
 6. **API は root で動く例になっている** (`examples/gitcodes-api.service`。書き込める場所を systemd で絞っている)。ssh で push する場合、ページを作る処理は push した人の権限で動く。
    権限を絞りたいときは、専用のユーザーを作り、`<store>`・`<webroot>`・`state/` をそのユーザーの持ち物にする (この形は未確認)。
-7. **申請はだれでも送れる** (承認待ちは 30 件まで)。コードの検索 (`/api/search`) もトークンなしで使える。知らない人に開放しないなら、Web サーバー側で `/api/` に制限をかける。
+7. **申請は、既定では受け付けない** (`site.toml` の `requests`。既定は `"closed"`)。`"open"` にするのは、知らない人からの申請を見て判断する用意があるときだけ
+   (開けると、だれでも申請を送れる。承認待ちは 30 件まで)。コードの検索 (`/api/search`) は、どちらの設定でもトークンなしで使える。
 8. **入れる元を確かめる。** `git clone` する URL が本物か、入れる前に `git log` と中身を持ち主が確かめる。更新 (`git pull`) も同じ。
 
 ## 公開フォルダの中: だれが作るか
@@ -142,6 +168,13 @@ GitCodes は、`git push` されたリポジトリから GitHub 風の静的な�
 ### API (ssh を使わない)
 
 使い方の全文は `curl <url>/api/` に出る。流れだけ書く。
+
+**既定では、申請は受け付けない** (`POST /api/requests` は 403。記録も残らない)。使い方は 2 通り:
+
+- 閉じたまま使う (既定・おすすめ): 管理者がサーバーで `gitcodes token <name>` してトークンを出し、使う人に渡す。下の 3 から使える。
+- 申請を受け付ける: `site.toml` に `requests = "open"` と書いて API を再起動する。だれでも申請を送れるようになる (公開されるのは、承認したものだけ)。
+
+申請を受け付けているサイトでの流れ:
 
 1. 申請: `POST /api/requests` に `{"project":"<name>","note":"…"}` → `id` と `token` が返る。
    token は手元の `~/.config/gitcodes/<name>.token` (chmod 600) に保存する。リポジトリ・スクリプト・ログに書かない。

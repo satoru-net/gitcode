@@ -24,10 +24,12 @@ PROTECTED = ('source', 'releases', 'issues')       # サイト本体の入れ替
 FILE_RE = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._+-]*$')
 LOCK = threading.Lock()
 API = G.SITE_URL + 'api'
+# 申請を受け付けるか。既定は受け付けない ("closed")。site.toml に requests = "open" と書いたサイトだけ、だれでも申請できる (公開は承認制のまま)
+OPEN = G.SITE.get('requests', 'closed') == 'open'
 
 HELP = f'''GitCodes API — {API}/
 プロジェクトを git.satoru.net に公開するための API。ssh やサーバーのアドレスは使わない (書かない・聞かない)。
-だれでも申請できる (公開は承認制)。ページ (ソース・コミット・リリース・一覧) はサーバーが同じ形で作るので、プロジェクト側は送るだけ。
+{'だれでも申請できる (公開は承認制)。' if OPEN else 'いまは、新しい申請を受け付けていない (管理者が出したトークンだけが使える)。'}ページ (ソース・コミット・リリース・一覧) はサーバーが同じ形で作るので、プロジェクト側は送るだけ。
 
 ■ 1. 最初の 1 回: 申請して、管理者(satorunet)の承認を待つ
   curl -fsS -X POST {API}/requests -H 'Content-Type: application/json' \\
@@ -383,6 +385,8 @@ class Handler(BaseHTTPRequestHandler):
                 raise Fail(400, 'project は英数字と . _ - (40 文字まで)')
             ip = self.client_ip()
             auto = ip in G.SITE.get('auto_approve', [])   # 持ち主のアドレスからの申請は、その場で承認
+            if not auto and not OPEN:   # 既定: 申請は断る (記録も残さない)。受け付けるのは site.toml で requests = "open" にしたサイトだけ
+                raise Fail(403, 'このサイトは、いま申請を受け付けていません')
             rid, token = new_request(project, str(d.get('note') or ''), status='approved' if auto else 'pending', src=ip)
             if not rid:
                 raise Fail(429, '承認待ちの申請が多すぎます。しばらくしてからもう一度どうぞ')

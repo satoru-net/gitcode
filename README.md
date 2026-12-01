@@ -6,11 +6,12 @@
 - ファイルの一覧・README・ソースの表示・Raw・最近のコミット・ZIP・`git clone` (dumb HTTP)
 - リリースのページ (配布ファイルとリリースノートから作る)
 - 一番上のページ: リポジトリの一覧・最近のコミット・更新の頻度のグラフ・コードの検索
-- API: ssh を使わずに、承認制でソース・リリース・サイトを受け付ける
+- API: ssh を使わずに、ソース・リリース・サイトを受け付ける (既定では申請を断る。開けても公開は承認制)
 - 公開したくない文字列 (サーバーのアドレスなど) を、公開するものから自動で伏せる
 - Python の標準ライブラリと git だけで動く (ほかに入れるものは無い。確かめているのは Python 3.12)
 
 **AI (Claude Code など) に作業させるときは、まず [`README-AI.md`](README-AI.md) を読ませてください** (入れ方・決まり・直し方を AI 向けにまとめてあります)。
+AI は、API を開くか・自分だけが使うか・申請を受け付けるか、といった外に向けた設定を、勝手に決めずに質問してきます (どれも既定は「開かない」)。
 AI にはこう頼めば足ります: 「https://git.satoru.net/gitcodes/source/raw/README-AI.md を読んでから、GitCodes を入れてください」
 
 見た目 (CSS・アイコン・枠) はここ 1 か所にあり、プロジェクト側はソースを push するだけ。
@@ -51,6 +52,8 @@ Web サーバーは `examples/nginx.conf`、API を使うなら `examples/gitcod
 
 ふつうは API を使う (ssh もサーバーのアドレスもいらない)。使い方: `curl https://git.satoru.net/api/`
 
+    0. (サーバーの設定) 既定では申請を受け付けない。受け付けるなら site.toml に requests = "open"。
+       閉じたまま使うなら、管理者が gitcodes token <name> でトークンを出して渡す (下の 3 から)
     1. 申請        curl -X POST https://git.satoru.net/api/requests -d '{"project":"<name>","note":"…"}'   → id と token
     2. 承認        (持ち主がサーバーで) gitcodes requests → gitcodes approve <id>
     3. 送る        GITCODES_TOKEN=… ./gitcodes-push <name>        (curl https://git.satoru.net/api/client で取れる)
