@@ -15,7 +15,7 @@
 <meta name="twitter:image" content="https://git.satoru.net/gitcodes/img/portal.jpg">
 <link rel="icon" href="img/icon.png">
 <link rel="apple-touch-icon" href="img/icon.png">
-<link rel="stylesheet" href="style.css?v=20261202b">
+<link rel="stylesheet" href="style.css?v=20261202c">
 </head>
 <body>
 <header class="top"><div class="wrap">
@@ -57,7 +57,9 @@ th.forEach(function(a,k){a.addEventListener('click',function(e){e.preventDefault
 ln -s /opt/gitcodes/gitcodes.py /usr/local/bin/gitcodes</code></pre></li><li>設定を書く (サイトの URL・公開するフォルダ・push 先)<pre><code>cd /opt/gitcodes
 cp site.example.toml site.toml</code></pre></li><li>プロジェクトを作って、手元から push する<pre><code>gitcodes init myapp                 # サーバーで
 git push gitcodes main              # 手元で。これでページができる</code></pre></li></ol>
-<p class="sub" style="margin:24px 0 0">nginx と API (systemd) の設定の例は <a href="source/tree/examples/">examples/</a> に、くわしい使い方は <a href="source/">README</a> にあります。</p>
+<p class="sub" style="margin:24px 0 0">AI (Claude Code など) に入れてもらうときは、まず <a href="source/blob/README-AI.md.html">README-AI.md</a> を読ませてください。こう頼めば足ります:</p>
+<pre class="ask"><code>https://git.satoru.net/gitcodes/source/raw/README-AI.md を読んでから、GitCodes を入れてください。</code></pre>
+<p class="sub" style="margin:16px 0 0">nginx と API (systemd) の設定の例は <a href="source/tree/examples/">examples/</a> に、くわしい使い方は <a href="source/">README</a> にあります。</p>
 </div></section>
 
 <section id="support"><div class="wrap">

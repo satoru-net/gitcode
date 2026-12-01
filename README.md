@@ -10,10 +10,14 @@
 - 公開したくない文字列 (サーバーのアドレスなど) を、公開するものから自動で伏せる
 - Python 3.11 以降の標準ライブラリと git だけで動く (ほかに入れるものは無い)
 
+**AI (Claude Code など) に作業させるときは、まず [`README-AI.md`](README-AI.md) を読ませてください** (入れ方・決まり・直し方を AI 向けにまとめてあります)。
+AI にはこう頼めば足ります: 「https://git.satoru.net/gitcodes/source/raw/README-AI.md を読んでから、GitCodes を入れてください」
+
 見た目 (CSS・アイコン・枠) はここ 1 か所にあり、プロジェクト側はソースを push するだけ。
 
     gitcodes.py          本体 (ページを作る。コマンド gitcodes)
     api.py               API (申請・承認つきの受け口)
+    README-AI.md         AI 向けの説明 (AI に作業させるときに読ませる)
     gitcodes.css         全ページ共通の見た目
     portal.html          一番上のページのひな形
     site.example.toml    サイト全体の設定の例 (site.toml にコピーして使う)

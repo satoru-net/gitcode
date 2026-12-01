@@ -9,7 +9,7 @@
   gitcodes requests [--all] API の申請の一覧 (承認待ち)
   gitcodes approve <id>     申請を承認する (そのトークンで、そのプロジェクトに送れるようになる) / deny <id> / revoke <id>
   gitcodes token <name>     申請なしで、プロジェクトのトークンを出す
-  gitcodes guide            AI 向けの説明 (AGENTS.md) を出す
+  gitcodes guide            AI 向けの説明 (AGENTS.md。無ければ README-AI.md) を出す
 
 作るもの (サイトのフォルダ <webroot>/<name>/ の中):
   source/                   リポジトリのトップ (ファイル一覧・README・About・Clone)
@@ -1082,7 +1082,9 @@ def main():
     elif a == ['portal']:
         build_portal()
     elif a == ['guide']:
-        with open(os.path.join(HOME, 'AGENTS.md'), encoding='utf-8') as f:
+        # サーバーごとの覚え書き (AGENTS.md。公開しない) があればそれを、無ければ公開している AI 向けの説明を出す
+        guide = next(f for f in (os.path.join(HOME, n) for n in ('AGENTS.md', 'README-AI.md')) if os.path.exists(f))
+        with open(guide, encoding='utf-8') as f:
             sys.stdout.write(f.read())
     elif a[:1] in (['requests'], ['approve'], ['deny'], ['revoke'], ['token']):
         cmd_api(a)
