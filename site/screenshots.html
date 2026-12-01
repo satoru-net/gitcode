@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GitCodes の画面</title>
+<link rel="icon" href="img/icon.png">
+<link rel="stylesheet" href="style.css?v=20261202b">
+<style>
+.shots{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;padding:32px 0 56px}
+.shots figure{margin:0}.shots img{display:block;width:100%;border:1px solid var(--line);border-radius:10px;box-shadow:0 4px 16px rgba(0,0,0,.08)}
+.shots figcaption{padding:8px 2px 0;font-size:14px}.shots figcaption span{color:var(--sub)}
+@media (max-width:760px){.shots{grid-template-columns:minmax(0,1fr);gap:18px;padding-top:20px}}
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap">
+<a class="brand" href="./"><img src="img/icon.png" alt="">GitCodes</a>
+<nav><a href="./">紹介ページ</a><a href="source/">ソースコード</a></nav>
+</div></header>
+<main><div class="wrap shots">
+<figure><a href="img/portal.jpg"><img src="img/portal.jpg" alt="一番上のページ"></a><figcaption><b>一番上のページ</b> <span>リポジトリの一覧とコードの検索</span></figcaption></figure>
+<figure><a href="img/source.jpg"><img src="img/source.jpg" alt="ソースのページ"></a><figcaption><b>ソースのページ</b> <span>ファイルの一覧と README</span></figcaption></figure>
+<figure><a href="img/releases.jpg"><img src="img/releases.jpg" alt="リリースのページ"></a><figcaption><b>リリースのページ</b> <span>配布ファイルとリリースノート</span></figcaption></figure>
+<figure><a href="img/activity.jpg"><img src="img/activity.jpg" alt="更新の頻度"></a><figcaption><b>更新の頻度</b> <span>グラフと最近のコミット</span></figcaption></figure>
+</div></main>
+</body>
+</html>
