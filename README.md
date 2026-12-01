@@ -18,6 +18,7 @@
     portal.html          一番上のページのひな形
     site.example.toml    サイト全体の設定の例 (site.toml にコピーして使う)
     examples/            nginx と systemd の設定の例
+    site/                GitCodes の紹介ページ (https://git.satoru.net/gitcodes/)
 
 ## 入れ方
 

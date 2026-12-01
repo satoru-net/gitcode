@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GitCodes — git push するだけで、GitHub 風のページに</title>
+<meta name="description" content="ソースコードとリリースを、自分のサーバーで公開する仕組み。git push するだけで GitHub 風のページができる。無料・オープンソース。">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="GitCodes">
+<meta property="og:title" content="GitCodes">
+<meta property="og:description" content="git push するだけで、GitHub 風のページに。ソースコードとリリースを、自分のサーバーで公開する仕組み。">
+<meta property="og:image" content="https://git.satoru.net/gitcodes/img/portal.jpg">
+<meta property="og:url" content="https://git.satoru.net/gitcodes/">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://git.satoru.net/gitcodes/img/portal.jpg">
+<link rel="icon" href="img/icon.png">
+<link rel="apple-touch-icon" href="img/icon.png">
+<link rel="stylesheet" href="style.css?v=20261202">
+</head>
+<body>
+<header class="top"><div class="wrap">
+<a class="brand" href="./"><img src="img/icon.png" alt="">GitCodes</a>
+<nav><a href="#features">主な機能</a><a href="#install">入れ方</a><a href="source/">ソースコード</a></nav>
+</div></header>
+
+<main>
+<div class="hero wrap">
+<img class="icon" src="img/icon.png" alt="GitCodes">
+<h1>GitCodes</h1>
+<p class="lead">git push するだけで、GitHub 風のページに。<br>ソースコードとリリースを、自分のサーバーで公開する仕組み。</p>
+<a class="btn" href="source/">ソースコードを見る</a>
+<div class="ver"><a href="source/gitcodes-main.zip">ZIP でダウンロード ›</a><a href="/">動いている例 (git.satoru.net) ›</a></div>
+<div class="meta">Python 3.11 以降と git だけで動く · できるのは静的な HTML · 無料・オープンソース (MIT)</div>
+<div class="gal" id="gal" role="button" tabindex="0" aria-label="タップ・クリックで次の画面へ" title="タップ・クリックで次の画面へ">
+<div class="gal-stage"><figure class="gal-slide is-on"><img src="img/portal.jpg" alt="一番上のページ: リポジトリの一覧とコードの検索"><figcaption>一番上のページ: リポジトリの一覧とコードの検索</figcaption></figure><figure class="gal-slide"><img src="img/source.jpg" alt="ソースのページ: ファイルの一覧と README" loading="lazy"><figcaption>ソースのページ: ファイルの一覧と README</figcaption></figure><figure class="gal-slide"><img src="img/releases.jpg" alt="リリースのページ: 配布ファイルとリリースノート" loading="lazy"><figcaption>リリースのページ: 配布ファイルとリリースノート</figcaption></figure><figure class="gal-slide"><img src="img/activity.jpg" alt="更新の頻度のグラフと、最近のコミット" loading="lazy"><figcaption>更新の頻度のグラフと、最近のコミット</figcaption></figure></div>
+<div class="gal-dots" aria-hidden="true"></div>
+</div>
+<script>
+(function(){var g=document.getElementById('gal'),sl=g.querySelectorAll('.gal-slide'),n=sl.length,cur=0,dots=g.querySelector('.gal-dots');
+for(var k=0;k<n;k++)dots.appendChild(document.createElement('i'));
+var ds=dots.querySelectorAll('i');
+function show(i){cur=(i+n)%n;for(var k=0;k<n;k++){sl[k].classList.toggle('is-on',k===cur);ds[k].classList.toggle('is-on',k===cur)}}
+g.addEventListener('click',function(){show(cur+1)});
+g.addEventListener('keydown',function(e){if(e.key==='Enter'||e.key===' '||e.key==='ArrowRight'){e.preventDefault();show(cur+1)}else if(e.key==='ArrowLeft'){show(cur-1)}});
+show(0);})();
+</script>
+</div>
+
+<section id="features"><div class="wrap">
+<h2>主な機能</h2>
+<ul class="feats"><li>push するたびに、ファイルの一覧・README・ソースの表示・最近のコミットのページを作り直す</li><li>ソース一式の ZIP と、<code>git clone</code> できる URL も一緒にできる</li><li>リリースのページ: 配布ファイルとリリースノートから、版ごとのページを作る</li><li>一番上のページ: リポジトリの一覧・コードの検索・更新の頻度のグラフ・最近のコミット</li><li>見た目は 1 か所。どのプロジェクトも同じ形になり、ライトとダークの両方に対応</li><li>API: ssh を使わずに、承認制でソース・リリース・サイトを受け付ける</li><li>公開したくない文字列 (サーバーのアドレスなど) を、公開するものから自動で伏せる</li></ul>
+</div></section>
+
+<section id="install"><div class="wrap">
+<h2>入れ方</h2>
+<p class="sub">必要なのは Python 3.11 以降と git、それに HTML を配る Web サーバー (nginx など) だけです。</p>
+<ol class="steps"><li>サーバーに置く<pre><code>git clone https://git.satoru.net/gitcodes/source/gitcodes.git /opt/gitcodes
+ln -s /opt/gitcodes/gitcodes.py /usr/local/bin/gitcodes</code></pre></li><li>設定を書く (サイトの URL・公開するフォルダ・push 先)<pre><code>cd /opt/gitcodes
+cp site.example.toml site.toml</code></pre></li><li>プロジェクトを作って、手元から push する<pre><code>gitcodes init myapp                 # サーバーで
+git push gitcodes main              # 手元で。これでページができる</code></pre></li></ol>
+<p class="sub" style="margin:24px 0 0">nginx と API (systemd) の設定の例は <a href="source/tree/examples/">examples/</a> に、くわしい使い方は <a href="source/">README</a> にあります。</p>
+</div></section>
+
+<section id="support"><div class="wrap">
+<h2>リンク</h2>
+<div class="links"><a class="btn ghost" href="source/">ソースコード</a><a class="btn ghost" href="source/commits.html">最近のコミット</a><a class="btn ghost" href="/api/">API の説明</a><a class="btn ghost" href="https://x.com/satorunet">不具合・要望は X へ</a></div>
+</div></section>
+</main>
+
+<footer><div class="wrap"><p>GitCodes は GitHub とは関係のない、個人開発の無料オープンソース ソフトです。</p><p>開発: <a href="https://x.com/satorunet">satorunet</a> · MIT License</p></div></footer>
+<!-- gitcodes:footer --><!-- /gitcodes:footer -->
+</body>
+</html>
