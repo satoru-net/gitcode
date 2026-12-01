@@ -1,0 +1,21 @@
+# /etc/systemd/system/gitcodes-api.service の例 (パスは site.toml に合わせる)
+[Unit]
+Description=GitCodes API
+After=network.target
+
+[Service]
+ExecStart=/usr/bin/python3 /opt/gitcodes/api.py
+Environment=HOME=/opt/gitcodes/state PYTHONDONTWRITEBYTECODE=1
+Restart=on-failure
+# 書けるのは、リポジトリの置き場・公開フォルダ・API の状態だけ
+ProtectSystem=strict
+ReadWritePaths=/srv/git /var/www/git.example.com /opt/gitcodes/state
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+
+[Install]
+WantedBy=multi-user.target

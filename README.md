@@ -1,0 +1,128 @@
+# GitCodes
+
+`git push` されたリポジトリから、GitHub 風のページを **どのプロジェクトも同じ形で** 作る仕組み。
+できるのは静的な HTML だけなので、nginx などでそのまま配れる。動いている例: https://git.satoru.net/
+
+- ファイルの一覧・README・ソースの表示・Raw・最近のコミット・ZIP・`git clone` (dumb HTTP)
+- リリースのページ (配布ファイルとリリースノートから作る)
+- 一番上のページ: リポジトリの一覧・最近のコミット・更新の頻度のグラフ・コードの検索
+- API: ssh を使わずに、承認制でソース・リリース・サイトを受け付ける
+- 公開したくない文字列 (サーバーのアドレスなど) を、公開するものから自動で伏せる
+- Python 3.11 以降の標準ライブラリと git だけで動く (ほかに入れるものは無い)
+
+見た目 (CSS・アイコン・枠) はここ 1 か所にあり、プロジェクト側はソースを push するだけ。
+
+    gitcodes.py          本体 (ページを作る。コマンド gitcodes)
+    api.py               API (申請・承認つきの受け口)
+    gitcodes.css         全ページ共通の見た目
+    portal.html          一番上のページのひな形
+    site.example.toml    サイト全体の設定の例 (site.toml にコピーして使う)
+    examples/            nginx と systemd の設定の例
+
+## 入れ方
+
+    git clone https://git.satoru.net/gitcodes/source/gitcodes.git /opt/gitcodes
+    cd /opt/gitcodes
+    cp site.example.toml site.toml          # url・webroot・store などを書き換える
+    ln -s /opt/gitcodes/gitcodes.py /usr/local/bin/gitcodes
+    gitcodes init <name>                    # プロジェクトを作る (push 先とフック、公開フォルダ)
+
+Web サーバーは `examples/nginx.conf`、API を使うなら `examples/gitcodes-api.service` を元にする。
+以下の説明では、置き場所を `/opt/gitcodes`、push 先を `/srv/git/<name>.git`、公開フォルダを `<webroot>/<name>/`、サイトを `git.satoru.net` として書いている。
+
+いまのところ、フッターのリンクや API の説明の文面には git.satoru.net 向けの言葉 (運営者の名前など) がそのまま入っている。
+自分のサイトで使うときは、`gitcodes.py` の `site_footer()` と `api.py` の `HELP` を書き換える。
+
+## コマンド
+
+    gitcodes init <name>     プロジェクトを作る
+    gitcodes build <name>    ページを作り直す (push すると自動で走る)
+    gitcodes build-all       全プロジェクトを作り直す (見た目を変えたあと)
+    gitcodes portal          一番上のページだけ作り直す
+    gitcodes list            プロジェクトの一覧
+    gitcodes requests [--all] / approve <id> / deny <id> / revoke <id> / token <name>    API の申請と承認
+
+## プロジェクトを公開する (API)
+
+ふつうは API を使う (ssh もサーバーのアドレスもいらない)。使い方: `curl https://git.satoru.net/api/`
+
+    1. 申請        curl -X POST https://git.satoru.net/api/requests -d '{"project":"<name>","note":"…"}'   → id と token
+    2. 承認        (持ち主がサーバーで) gitcodes requests → gitcodes approve <id>
+    3. 送る        GITCODES_TOKEN=… ./gitcodes-push <name>        (curl https://git.satoru.net/api/client で取れる)
+
+承認まわり: `gitcodes requests [--all]`・`approve <id>`・`deny <id>`・`revoke <id>`・`token <name>`。
+API の本体は `api.py` (`systemctl status gitcodes-api`、ログは `journalctl -u gitcodes-api`)。
+
+## 新しいプロジェクトを足す (ssh で入れる人の別の方法)
+
+`gitcodes` は ssh の別名 (手元の `~/.ssh/config` に `Host gitcodes` / `HostName <サーバーのアドレス>` / `User root`)。
+サーバーのアドレスは、文書やリポジトリの中に書かない (書いても、公開するときに `site.toml` の `[redact]` で伏せられる)。
+
+    ssh gitcodes gitcodes init <name>          # 最初の 1 回だけ (<name> が URL になる)
+    git remote add gitcodes gitcodes:/srv/git/<name>.git
+    git push gitcodes main                             # 以後は push するだけ (タグも: git push gitcodes --tags)
+
+push すると次ができる (一番上のページの一覧にも載る):
+
+    /<name>/source/             ファイル一覧・README・About・Clone
+    /<name>/source/tree|blob|raw/…   フォルダ・ファイル・ファイルそのもの
+    /<name>/source/commits.html 最近のコミット (名前と件名だけ。メールアドレスは出さない)
+    /<name>/source/<repo>-<branch>.zip   ソース一式
+    /<name>/source/<repo>.git   git clone 用
+    /<name>/releases/           リリース (下を参照)
+
+## 設定 (どれも省略できる)
+
+リポジトリの一番上に `.gitcodes.toml` を置く。同じ項目をサーバーの `projects/<name>.toml` に書くと、そちらが優先。
+
+    title = "My App"                 # 表示する名前
+    summary = "ひとことの説明"        # 一覧のカードと About
+    description = "ヘッダーに出す説明"
+    license = "MIT License"
+    group = "Win名作復興シリーズ"     # 一覧での見出し
+    order = 30                       # 一覧での並び順 (小さいほど先)
+    repo = "my-app"                  # リポジトリの名前 (既定は <name>)。clone の URL と ZIP の名前になる
+    owner = "satorunet"
+    branch = "main"                  # 公開するブランチ (既定は push されたもの)
+    clone = "mirror"                 # "snapshot" にすると、clone 用は履歴なしの 1 コミット (履歴を出したくないとき)
+    github = "owner/repo"            # README の中の GitHub へのリンクを、このサイトの中に向ける
+    issues = "https://x.com/satorunet"   # "page" にすると /<name>/issues/ を作る (issues_html に本文)
+    docs = "docs/ja/"                # About に出すドキュメントへのリンク (サイトのフォルダからの相対)
+    download = "releases/latest/download/MyApp.dmg"
+    notice = "トップに出すお知らせ (HTML)"
+
+    [releases]
+    changelog = "docs/releases.md"          # 1 つの Markdown に「## v1.2.3 (日付)」の見出しで全部の版 (おすすめ)
+    notes = "docs/releases/{tag}.md"         # 版ごとのリリースノート (Markdown)
+    list = "docs/releases/releases.txt"      # 「タグ 日付」の行の一覧 (日付を決めたいとき)
+    history = "docs/history.html"            # <h2 id="v1.2.3">1.2.3 (日付)</h2><ul>…</ul> の並びから作る
+    history_base = "docs/ja/"                # history の中の相対リンクの基準
+    asset_note = "macOS 10.14 以降"
+
+## リリース
+
+配るファイル (DMG など) は git に入れず、サーバーの `/<name>/releases/download/<tag>/` に置く (最新版は `releases/latest/download/` にも)。
+そこにあるファイルと、上の `[releases]` の設定・git のタグから、`releases/` のページを作る。置いたあとは `git push` するか `gitcodes build <name>`。
+
+    rsync -a MyApp-1.2.3.dmg gitcodes:<webroot>/<name>/releases/download/v1.2.3/
+
+## サイト本体 (紹介ページ・docs・img など)
+
+`/<name>/` の `index.html`・`docs/`・`img/icon.png` (アイコン) などは、これまでどおりプロジェクトが rsync で置く。
+**GitCodes が作るフォルダを消さないように、rsync には次を付ける:**
+
+    rsync -a --delete --exclude source --exclude releases --exclude issues <サイト>/ gitcodes:<webroot>/<name>/
+
+サイトが無いプロジェクトは、`/<name>/` を開くと `source/` へ送られる。
+
+一番上のページと同じ共通のフッターが、`index.html` と `en/index.html` の `</body>` の前に自動で入る
+(元のページに目印 `<!-- gitcodes:footer --><!-- /gitcodes:footer -->` を置いておくと、そこに入る)。
+rsync したあとは `ssh gitcodes gitcodes portal` で入れ直す。
+
+## 見た目を変えたいとき
+
+`gitcodes.css` や `gitcodes.py` を直して `gitcodes build-all`。全プロジェクトが同じ形で作り直される。
+
+## ライセンス
+
+MIT License (`LICENSE`)。

@@ -1,0 +1,60 @@
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GitCodes</title>
+<meta name="description" content="GitCodes — オープンソースプロジェクトのソースコードとリリース。コードの検索、ダウンロード、git clone。">
+<link rel="icon" href="{{favicon}}"><link rel="stylesheet" href="{{css}}">
+<style>
+body{min-height:100vh;display:flex;flex-direction:column}body>.gcf{margin-top:auto}
+.home{display:grid;grid-template-columns:300px minmax(0,1fr);gap:32px;padding-top:28px;padding-bottom:48px}
+.home h2{font-size:14px;font-weight:600;margin:0 0 10px;display:flex;align-items:center;gap:8px}.home h2 .badge{margin:0}
+.side-list{list-style:none;margin:0 0 24px;padding:0}.side-list li{padding:7px 0}
+.side-list a{display:flex;align-items:center;gap:8px;color:var(--fg);font-weight:600}.side-list a:hover{color:var(--link);text-decoration:none}
+.side-list img,.side-list .av{width:20px;height:20px;border-radius:5px;flex:none}.side-list .o{color:var(--mut);font-weight:400}
+.av{background:#1f2328;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:700}
+.side-note{border-top:1px solid var(--bd);padding-top:16px;color:var(--mut);font-size:13px}.side-note p{margin:0 0 6px}
+.bigsearch{display:flex;gap:8px;margin-bottom:8px}
+.bigsearch input{flex:1;min-width:0;font:inherit;font-size:16px;padding:10px 14px;border:1px solid var(--bd);border-radius:6px;background:var(--bg);color:var(--fg)}
+.bigsearch input:focus{outline:2px solid var(--link);outline-offset:-1px}.bigsearch button{font:inherit;cursor:pointer}
+.hint{color:var(--mut);font-size:12px;margin:0 0 28px}
+.repo-row{padding:16px;border-top:1px solid var(--bd);display:flex;gap:14px}.repo-row:first-child{border-top:0}
+.repo-row>img,.repo-row>.av{width:40px;height:40px;border-radius:9px;flex:none;font-size:18px}
+.repo-row .name{font-size:16px;font-weight:600}.repo-row .name .o{font-weight:400}
+.repo-row p{margin:2px 0 6px;color:var(--mut)}.repo-row .meta{display:flex;gap:4px 16px;flex-wrap:wrap;color:var(--mut);font-size:12px}
+.feed li{align-items:baseline}.feed .p{flex:none;width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.feed .s{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.feed .d{color:var(--mut);font-size:12px;white-space:nowrap}
+.act{padding:14px 16px;--l0:#ebedf0;--l1:#9be9a8;--l2:#40c463;--l3:#30a14e;--l4:#216e39}
+.act-g{overflow-x:auto;direction:rtl}.act-g svg{direction:ltr;display:block;max-width:none}.act text{font-size:9px;fill:var(--mut)}
+.act .l0{fill:var(--l0);background:var(--l0)}.act .l1{fill:var(--l1);background:var(--l1)}.act .l2{fill:var(--l2);background:var(--l2)}.act .l3{fill:var(--l3);background:var(--l3)}.act .l4{fill:var(--l4);background:var(--l4)}
+.act-l{display:flex;justify-content:flex-end;align-items:center;gap:3px;color:var(--mut);font-size:12px;margin-top:6px}.act-l i{width:10px;height:10px;border-radius:2px}
+.act-s{display:flex;flex-wrap:wrap;gap:8px 28px;margin:12px 0 0;padding-top:12px;border-top:1px solid var(--bd)}.act-s dt{color:var(--mut);font-size:12px}.act-s dd{margin:0;font-weight:600}
+.acts{position:relative}.acts>input{position:absolute;opacity:0;pointer-events:none}
+#act-c:checked~.pf,#act-f:checked~.pc{display:none}
+.seg{display:inline-flex;border:1px solid var(--bd);border-radius:6px;overflow:hidden;font-weight:400;font-size:12px}
+.seg label{padding:2px 10px;cursor:pointer;color:var(--mut)}.seg label+label{border-left:1px solid var(--bd)}
+#act-c:checked~h2 label[for=act-c],#act-f:checked~h2 label[for=act-f]{background:var(--sub);color:var(--fg);font-weight:600}
+#act-c:focus-visible~h2 label[for=act-c],#act-f:focus-visible~h2 label[for=act-f]{outline:2px solid var(--link);outline-offset:-2px}
+.act-p{display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:10px;color:var(--mut);font-size:12px}
+@media (prefers-color-scheme:dark){.act{--l0:#161b22;--l1:#0e4429;--l2:#006d32;--l3:#26a641;--l4:#39d353}}
+@media(max-width:900px){.home{grid-template-columns:minmax(0,1fr)}.home aside{order:2}.feed .p{width:110px}}
+</style></head><body>
+<div class="gc"><a href="/"><b>GitCodes</b></a><form action="/api/search" role="search"><input type="search" name="q" placeholder="コードを検索" aria-label="コードを検索"></form><a class="nav" href="/api/">API</a></div>
+<main style="padding:0"><div class="wrap home">
+<aside>
+<h2>プロジェクト <span class="badge">{{count}}</span></h2>
+<ul class="side-list">
+{{side}}</ul>
+<div class="side-note"><p>プロジェクトを公開するには <a href="/api/">API</a> から申請します (承認制)。</p></div>
+</aside>
+<div>
+<form class="bigsearch" action="/api/search" role="search"><input type="search" name="q" placeholder="すべてのプロジェクトのコードを検索" aria-label="コードを検索" autofocus><button class="btn" type="submit">検索</button></form>
+<p class="hint">ファイルの中身とファイル名を検索します (大文字・小文字は区別しません)。</p>
+<h2>リポジトリ</h2>
+<div class="box">
+{{projects}}</div>
+{{activity}}<h2>最近のコミット</h2>
+<div class="box"><ul class="commits feed">
+{{feed}}</ul></div>
+</div>
+</div></main>
+{{footer}}
+{{script}}
+</body></html>

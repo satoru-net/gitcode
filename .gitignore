@@ -1,0 +1,8 @@
+# このサーバーだけのもの (公開しない)
+site.toml
+state/
+projects/
+interim/
+AGENTS.md
+CLAUDE.md
+__pycache__/

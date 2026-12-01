@@ -1,0 +1,5 @@
+title = "GitCodes"
+summary = "このサイトを動かしている仕組み。git push から GitHub 風のページを作る"
+description = "GitCodes のソースコード。git push されたリポジトリから、GitHub 風の静的なページを作る (Python 3 の標準ライブラリだけ) · MIT License"
+license = "MIT License"
+order = 90
