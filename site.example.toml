@@ -27,3 +27,12 @@ auto_approve = []
 # 一覧の見出し (プロジェクトの group) に付ける注記
 # [groups."シリーズの名前"]
 # note = "— ひとことの注記"
+
+# フッターの文言 (全部省略できる。書かなければ「このサイトは、オープンソースプロジェクトのソースコードとリリースを公開しています…」という既定の文面)
+# [footer]
+# about_ja = '紹介の文 (HTML)。運営者や、このサイトならではの呼びかけを書く'
+# about_en = 'The same in English (HTML)'
+# line = 'ソースやリリースのページの下に出す 1 行 (HTML)'
+# operator = "運営者の名前"                  # © のあとと「リンク」に出る (無ければ owner)
+# operator_url = "https://example.com/"
+# x = "X のアカウント名 (@ なし)"

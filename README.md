@@ -49,8 +49,8 @@ API をオンにして申請はオフのまま、という使い方がおすす�
 設定を変えたら `systemctl restart gitcodes-api`。安全面の注意は `README-AI.md` の「安全のために」にまとめてある。
 以下の説明では、置き場所を `/opt/gitcodes`、push 先を `/srv/git/<name>.git`、公開フォルダを `<webroot>/<name>/`、サイトを `git.satoru.net` として書いている。
 
-いまのところ、フッターのリンクや API の説明の文面には git.satoru.net 向けの言葉 (運営者の名前など) がそのまま入っている。
-自分のサイトで使うときは、`gitcodes.py` の `site_footer()` と `api.py` の `HELP` を書き換える。
+フッターの文言は、だれのサイトでも通じる既定の文面になっている。運営者の名前や自分のサイトの言葉は、`site.toml` の `[footer]` に書く。
+いまのところ、API の説明の文面 (`api.py` の `HELP`) などには git.satoru.net 向けの言葉 (運営者の名前など) がそのまま入っているので、API を使うときは書き換える。
 
 ## コマンド
 

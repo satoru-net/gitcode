@@ -285,7 +285,7 @@ class Project:
 {f'<p class="desc">{esc(c["description"])}</p>' if c['description'] else ''}
 <nav class="tabs">{tabs}</nav>
 </div></header><main><div class="wrap">{body}</div></main>
-<footer class="gcfoot"><div class="wrap">GitCodes は、オープンソースプロジェクトのソースコードとリリースを公開するプラットフォームです。 ・ <a href="/">GitCodes</a> ・ <a href="/api/">API</a> ・ <a href="https://x.com/satorunet">X (@satorunet)</a></div></footer>{REL_JS if '<time ' in body else ''}</body></html>''')
+<footer class="gcfoot"><div class="wrap">{PAGE_FOOT}</div></footer>{REL_JS if '<time ' in body else ''}</body></html>''')
 
     def branch_btn(self):
         return f'<span class="btn">{ICON_BRANCH}{esc(self.branch)}</span>'
@@ -832,12 +832,43 @@ FOOT_CSS = (
     '@media(max-width:700px){.gcf-in{grid-template-columns:1fr 1fr;gap:26px}.gcf-brand{grid-column:1/-1}}')
 FOOT_DARK = ('@media(prefers-color-scheme:dark){.gcf{background:linear-gradient(180deg,#111,#000);border-color:#2c2c2e;color:#f5f5f7}'
              '.gcf-col a{color:#f5f5f7}.gcf-bottom{border-color:#2c2c2e}.gcf-mark{background:#2c2c2e}}')
+# フッターの文言。サイトごとの言葉 (運営者・呼びかけ・リンク) は site.toml の [footer] に書く。ここにあるのは、だれのサイトでも通じる既定の文面
+FOOT = SITE.get('footer', {})
+GITCODES_URL = 'https://git.satoru.net/gitcodes/'
 FOOT_TEXT = {
-    'ja': ('GitCodes は、オープンソースプロジェクトのソースコードとリリースを公開するプラットフォームです。どのプロジェクトも、ソースを見たり、ダウンロードしたりできます。GitHub などを急に追い出されて行き場に困っている人がいたら、<a href="/api/">リクエスト</a>してもええで。運営: <a href="https://satoru.net/">satoru.net</a>',
+    'ja': (FOOT.get('about_ja') or 'このサイトは、オープンソースプロジェクトのソースコードとリリースを公開しています。どのプロジェクトも、ソースを見たり、ダウンロードしたりできます。'
+           f'<a href="{GITCODES_URL}">GitCodes</a> で動いています。',
            'プロジェクト', 'リンク', 'ライセンスは各プロジェクトのものに従います'),
-    'en': ('GitCodes is a platform for publishing the source code and releases of open-source projects. You can browse and download the source of every project. If you have suddenly been kicked off GitHub or the like and have nowhere to go, feel free to send a <a href="/api/">request</a>. Operated by <a href="https://satoru.net/">satoru.net</a>.',
+    'en': (FOOT.get('about_en') or 'This site publishes the source code and releases of open-source projects. You can browse and download the source of every project. '
+           f'Powered by <a href="{GITCODES_URL}">GitCodes</a>.',
            'PROJECTS', 'LINKS', 'Each project is released under its own license'),
 }
+X_ICON = '<svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>'
+
+
+# ソースやリリースのページの下の 1 行 (footer.line。無ければ既定の文面)
+PAGE_FOOT = FOOT.get('line') or ('オープンソースプロジェクトのソースコードとリリースを公開しています。 ・ <a href="/">トップ</a>'
+                                 + (' ・ <a href="/api/">API</a>' if SITE.get('api') is True else '') + f' ・ <a href="{GITCODES_URL}">GitCodes</a>')
+
+
+def foot_links():
+    """フッターの「リンク」の列: X (footer.x)・運営者 (footer.operator)・API (api = true のときだけ)"""
+    out = ''
+    if FOOT.get('x'):
+        out += f'<a href="https://x.com/{esc(FOOT["x"])}" target="_blank" rel="noopener">{X_ICON}@{esc(FOOT["x"])}</a>'
+    if FOOT.get('operator_url'):
+        out += f'<a href="{esc(FOOT["operator_url"])}">{esc(FOOT.get("operator") or FOOT["operator_url"])}</a>'
+    if SITE.get('api') is True:
+        out += '<a href="/api/">API</a>'
+    return out or f'<a href="{GITCODES_URL}">GitCodes</a>'
+
+
+def foot_owner():
+    """© のあとに出す名前 (footer.operator。無ければ owner、それも無ければサイトのホスト名)"""
+    name = esc(FOOT.get('operator') or SITE.get('owner') or SITE_URL.split('//')[1].strip('/'))
+    return f'<a href="{esc(FOOT["operator_url"])}">{name}</a>' if FOOT.get('operator_url') else name
+
+
 FOOT_BEGIN, FOOT_END = '<!-- gitcodes:footer -->', '<!-- /gitcodes:footer -->'
 
 
@@ -852,9 +883,8 @@ def site_footer(ps, lang='ja', dark=True):
             '<div class="gcf-logo"><span class="gcf-mark"><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="m11.28 3.22 4.25 4.25a.75.75 0 0 1 0 1.06l-4.25 4.25a.75.75 0 0 1-1.06-1.06L13.94 8l-3.72-3.72a.75.75 0 0 1 1.06-1.06Zm-6.56 0a.75.75 0 0 1 0 1.06L1.06 8l3.72 3.72a.75.75 0 0 1-1.06 1.06L-.53 8.53a.75.75 0 0 1 0-1.06l4.25-4.25a.75.75 0 0 1 1.06 0Z" transform="translate(.5 0)"/></svg></span>'
             f'<div><b>GitCodes</b><small>{esc(SITE_URL.split("//")[1].strip("/"))}</small></div></div><p>{about}</p></div>'
             f'<nav class="gcf-col"><h3>{h_proj}</h3>{links}</nav>'
-            f'<nav class="gcf-col"><h3>{h_link}</h3><a href="https://x.com/satorunet" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>@satorunet</a>'
-            f'<a href="https://satoru.net/">satoru.net</a><a href="/api/">API</a></nav></div>'
-            f'<div class="gcf-w gcf-bottom"><span>© {time.strftime("%Y")} <a href="https://satoru.net/">satoru.net</a></span><span>{lic}</span></div></div>')
+            f'<nav class="gcf-col"><h3>{h_link}</h3>{foot_links()}</nav></div>'
+            f'<div class="gcf-w gcf-bottom"><span>© {time.strftime("%Y")} {foot_owner()}</span><span>{lic}</span></div></div>')
 
 
 def inject_footers(ps):
