@@ -399,6 +399,18 @@ class Project:
                 out.append('<pre><code>' + esc('\n'.join(lines[i + 1:j])) + '</code></pre>')
                 i = j + 1
                 continue
+            # 字下げ (4 つの空白かタブ) のコードブロック。空行のあとから始まる。箇条書きの続きの中の箇条書きは除く
+            if re.match(r'^( {4}|\t)', l) and l.strip() and (i == 0 or not lines[i - 1].strip()) \
+                    and not (out and out[-1].startswith(('<ul>', '<ol>')) and re.match(item, l)):
+                j = i
+                while j < len(lines) and (not lines[j].strip() or re.match(r'^( {4}|\t)', lines[j])):
+                    j += 1
+                buf = [re.sub(r'^( {1,4}|\t)', '', x) for x in lines[i:j]]
+                while buf and not buf[-1].strip():
+                    buf.pop()
+                out.append('<pre><code>' + esc('\n'.join(buf)) + '</code></pre>')
+                i = j
+                continue
             m = re.match(r'^(#{1,6})\s+(.*)', l)
             if m:
                 n = len(m.group(1))
