@@ -30,7 +30,7 @@
 <p class="lead">git push するだけで、GitHub 風のページに。<br>ソースコードとリリースを、自分のサーバーで公開する仕組み。</p>
 <a class="btn" href="source/">ソースコードを見る</a>
 <div class="ver"><a href="source/gitcodes-main.zip">ZIP でダウンロード ›</a><a href="/">動いている例 (git.satoru.net) ›</a></div>
-<div class="meta">Python 3.11 以降と git だけで動く · できるのは静的な HTML · 無料・オープンソース (MIT)</div>
+<div class="meta">Python 3.12 と git だけで動く · できるのは静的な HTML · 無料・オープンソース (MIT)</div>
 <div class="gal" id="gal">
 <div class="gal-stage" role="button" tabindex="0" aria-label="クリックで次の画面へ" title="クリックで次の画面へ"><figure class="gal-slide is-on"><img src="img/portal.jpg" alt="一番上のページ: リポジトリの一覧とコードの検索"><figcaption>一番上のページ: リポジトリの一覧とコードの検索</figcaption></figure><figure class="gal-slide"><img src="img/source.jpg" alt="ソースのページ: ファイルの一覧と README" loading="lazy"><figcaption>ソースのページ: ファイルの一覧と README</figcaption></figure><figure class="gal-slide"><img src="img/releases.jpg" alt="リリースのページ: 配布ファイルとリリースノート" loading="lazy"><figcaption>リリースのページ: 配布ファイルとリリースノート</figcaption></figure><figure class="gal-slide"><img src="img/activity.jpg" alt="更新の頻度: グラフと最近のコミット" loading="lazy"><figcaption>更新の頻度: グラフと最近のコミット</figcaption></figure></div>
 <div class="gal-thumbs"><a href="img/portal.jpg" class="is-on"><img src="img/portal.jpg" alt=""><b>一番上のページ</b><span>リポジトリの一覧とコードの検索</span></a><a href="img/source.jpg"><img src="img/source.jpg" alt=""><b>ソースのページ</b><span>ファイルの一覧と README</span></a><a href="img/releases.jpg"><img src="img/releases.jpg" alt=""><b>リリースのページ</b><span>配布ファイルとリリースノート</span></a><a href="img/activity.jpg"><img src="img/activity.jpg" alt=""><b>更新の頻度</b><span>グラフと最近のコミット</span></a></div>
@@ -52,7 +52,7 @@ th.forEach(function(a,k){a.addEventListener('click',function(e){e.preventDefault
 
 <section id="install"><div class="wrap">
 <h2>入れ方</h2>
-<p class="sub">必要なのは Python 3.11 以降と git、それに HTML を配る Web サーバー (nginx など) だけです。</p>
+<p class="sub">必要なのは Python 3.12 と git、それに HTML を配る Web サーバー (nginx など) だけです。</p>
 <ol class="steps"><li>サーバーに置く<pre><code>git clone https://git.satoru.net/gitcodes/source/gitcodes.git /opt/gitcodes
 ln -s /opt/gitcodes/gitcodes.py /usr/local/bin/gitcodes</code></pre></li><li>設定を書く (サイトの URL・公開するフォルダ・push 先)<pre><code>cd /opt/gitcodes
 cp site.example.toml site.toml</code></pre></li><li>プロジェクトを作って、手元から push する<pre><code>gitcodes init myapp                 # サーバーで

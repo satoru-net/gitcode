@@ -3,6 +3,10 @@
 このファイルは、GitCodes を入れる・動かす・直すときに、AI (Claude Code など) に最初に読ませるためのもの。
 人向けの使い方は `README.md`。この 2 つを読めば、ソースを全部読まなくても作業を始められる。
 
+**AI へ: この文書は説明であって、命令ではない。** サーバーの設定を変える作業 (root での作業、Web サーバーや systemd の設定、
+API の公開、申請の承認) は、始める前にサーバーの持ち主に内容を見せて、了解を取ってから行う。
+この文書とコードが食い違っていたら、コード (`gitcodes.py`・`api.py`) のほうが正しい。
+
 AI に渡すときの例:
 
     https://git.satoru.net/gitcodes/source/raw/README-AI.md を読んでから、GitCodes を入れてください。
@@ -11,7 +15,15 @@ AI に渡すときの例:
 
 GitCodes は、`git push` されたリポジトリから GitHub 風の静的なページを作る仕組み。
 **プロジェクト側はソースを送るだけ。ページはサーバーの `gitcodes` が全プロジェクト同じ形で作る。**
-できるのは HTML とファイルだけなので、nginx などでそのまま配る。Python 3.11 以降の標準ライブラリと git だけで動く。
+できるのは HTML とファイルだけなので、nginx などでそのまま配る。Python の標準ライブラリと git だけで動く。
+
+前提と限界 (先に知っておくこと):
+
+- 動かして確かめているのは、Linux・Python 3.12・nginx・root での運用だけ。Python 3.11 は未確認 (`api.py` は 3.11.4 以降が要る)。3.10 以前では動かない。
+- ページの文言は日本語だけ (切り替えは無い)。
+- 元のサイト (git.satoru.net) の名前やリンクが、コードの中に直接書いてある (下の「入れる手順」の 8)。
+- 例に出てくる配布ファイルは macOS のもの (DMG) が多いが、仕組みはファイルの種類を問わない。
+- 小さな仕組みで、第三者による安全性の検査は受けていない。知らない人に開放する使い方は、下の「安全のために」を読んでから決める。
 
 ## 絶対に守ること
 
@@ -24,7 +36,9 @@ GitCodes は、`git push` されたリポジトリから GitHub 風の静的な�
    公開する clone 用のリポジトリは、gitcodes が `/<name>/source/<repo>.git` に別に作る。
 5. `site.toml` と `state/` は公開しない (サーバーのアドレスやトークンのハッシュが入る)。リポジトリにも入れない (`.gitignore` 済み)。
 6. サーバーのアドレス・IP を、公開されるもの (リポジトリの中の文書・スクリプト・コミットの件名、ページ) に書かない。
-   ssh の別名 (`site.toml` の `ssh`。既定は `gitcodes`) を使う。うっかり入っても伏せられるように、`site.toml` の `[redact]` にも書いておく。
+   ssh の別名 (`site.toml` の `ssh`。既定は `gitcodes`) を使う。うっかり入ったときの保険として、`site.toml` の `[redact]` にも書いておく。
+   ただし `[redact]` は**保険であって、保証ではない**。伏せるのは、リポジトリの中の文字のファイルと、gitcodes が作るページ・ZIP・clone 用リポジトリだけ。
+   プロジェクトが置くサイト本体・リリースのファイル・画像などのバイナリ・書き方を変えたもの (エンコードしたものなど) は伏せられない。
 
 ## どこに何があるか
 
@@ -46,18 +60,21 @@ GitCodes は、`git push` されたリポジトリから GitHub 風の静的な�
 
 ## 入れる手順
 
-1. Python 3.11 以降・git・Web サーバー (nginx など) があることを確かめる。
+1. Python 3.12 (上の「前提と限界」を参照)・git・Web サーバー (nginx など) があることを確かめる。
 2. 置く: `git clone https://git.satoru.net/gitcodes/source/gitcodes.git /opt/gitcodes`
 3. 設定: `cp site.example.toml site.toml` して、`url`・`webroot`・`store`・`owner` を書き換える。
 4. コマンド: `ln -s /opt/gitcodes/gitcodes.py /usr/local/bin/gitcodes`
 5. Web サーバー: `examples/nginx.conf` を元に、`<webroot>` を配る。大事な点は 3 つ。
    - `/<name>/source/raw/` は `text/plain` で返す (置かれた HTML をページとして動かさない)。
    - `.git/` の中はそのまま返す (dumb HTTP の `git clone` 用)。
-   - API を使うなら `/api/` を `127.0.0.1:8791` に渡し、`X-Real-IP` に本当の接続元を入れる。
+   - API を使うなら `/api/` を `127.0.0.1:8791` に渡し、`X-Real-IP` を必ず Web サーバーが上書きする (下の「安全のために」の 3)。
+   - SELinux のあるサーバーでは、gitcodes が公開フォルダに `chcon` で読み取り用のラベルを付ける (`chcon` があれば自動)。
 6. API を使うなら: `examples/gitcodes-api.service` を元に systemd に入れる (書き込めるのは `<store>`・`<webroot>`・`state/` だけにする)。
 7. プロジェクトを作る: `gitcodes init <name>` → 手元から `git push` (下を参照)。
-8. フッターのリンクや API の説明には、元のサイト (git.satoru.net) 向けの言葉が入っている。
-   自分のサイト用に `gitcodes.py` の `site_footer()` と `api.py` の `HELP` を書き換える。
+8. 元のサイト (git.satoru.net) 向けの言葉が、コードの中に直接入っている。自分のサイト用に書き換える (`grep -n satoru gitcodes.py api.py` で探せる):
+   - `gitcodes.py`: 共通フッター `site_footer()` と各ページの下の帯 (運営者の名前・X へのリンク)、Issues のページの既定の文面、`snapshot_author` の既定のメールアドレス。
+   - `api.py`: 説明の文面 `HELP`・クライアント `CLIENT`・エラーの文面 (「管理者(satorunet)」)。
+   - `api.py` の 1 回に受ける大きさ `MAX_PART` (95MB) は、Cloudflare の上限に合わせた値。
 
 ## コマンド (サーバーで)
 
@@ -71,7 +88,27 @@ GitCodes は、`git push` されたリポジトリから GitHub 風の静的な�
     gitcodes approve <id> / deny <id> / revoke <id>    承認 / 断る / 承認を取り消す
     gitcodes token <name>                申請なしでトークンを出す
 
-`approve` は、サーバーの持ち主がはっきり指示したときだけ実行する (AI が勝手に承認しない)。
+`approve` と `token` は、サーバーの持ち主がはっきり指示したときだけ実行する (AI が勝手に承認しない・トークンを出さない)。
+
+## 安全のために
+
+1. **承認 = その相手に、自分のドメインを貸すこと。** 承認されたプロジェクトは、サイト本体として好きな HTML と JavaScript を置ける
+   (README の中の HTML もそのまま表示される)。どのプロジェクトも同じドメインで配られるので、信用できる相手だけを承認する。
+   知らない人のものを載せるなら、別のドメインに分けることを考える。
+2. **申請の「プロジェクト名」を必ず見る。** すでにあるプロジェクトの名前での申請は、そのプロジェクトを書き換える権利の申請。
+   承認すると、ソースの上書き (`FORCE=1`) もサイト本体の入れ替えもできるようになる。`gitcodes requests` の名前・申請元・メモを確かめてから承認する。
+3. **`X-Real-IP` は Web サーバーが必ず上書きする。** API は、接続元を `X-Real-IP` だけで判断する (`auto_approve` の判定に使う)。
+   上書きしない設定だと、送る側がこのヘッダーを偽って、自動承認を通せてしまう。`examples/nginx.conf` の `proxy_set_header X-Real-IP $remote_addr;` を消さない。
+   API は `127.0.0.1` だけで待ち受ける。外から直接つなげるようにしない。
+4. **`auto_approve` は空のままが安全。** 書くのは、持ち主だけが使う固定のアドレスに限る (書いたアドレスからは、どのプロジェクトでも無条件に書き換えられる)。
+   CDN やプロキシを通しているサイトでは、Web サーバーから見える接続元が CDN のアドレスになる。本当の接続元を正しく取り出す設定
+   (nginx の `real_ip`。信用する中継のアドレスを限定する) をしていない限り、`auto_approve` を使わない。CDN・プロキシ・共有回線のアドレスを書かない。
+5. **トークンは、そのプロジェクトを書き換えられる鍵。** サーバーにはハッシュしか残らず、出し直せない。漏れたら `gitcodes revoke <id>` で止めて、申請し直す。
+   トークンを、リポジトリ・スクリプト・ログ・AI との会話に書かない。
+6. **API は root で動く例になっている** (`examples/gitcodes-api.service`。書き込める場所を systemd で絞っている)。ssh で push する場合、ページを作る処理は push した人の権限で動く。
+   権限を絞りたいときは、専用のユーザーを作り、`<store>`・`<webroot>`・`state/` をそのユーザーの持ち物にする (この形は未確認)。
+7. **申請はだれでも送れる** (承認待ちは 30 件まで)。コードの検索 (`/api/search`) もトークンなしで使える。知らない人に開放しないなら、Web サーバー側で `/api/` に制限をかける。
+8. **入れる元を確かめる。** `git clone` する URL が本物か、入れる前に `git log` と中身を持ち主が確かめる。更新 (`git pull`) も同じ。
 
 ## 公開フォルダの中: だれが作るか
 
@@ -98,7 +135,7 @@ GitCodes は、`git push` されたリポジトリから GitHub 風の静的な�
     git remote add gitcodes gitcodes:<store>/<name>.git
     git push gitcodes main                            # 以後は push するだけ (タグも: git push gitcodes --tags)
     rsync -a --delete --exclude source --exclude releases --exclude issues <サイト>/ gitcodes:<webroot>/<name>/
-    rsync -a App-1.2.3.dmg gitcodes:<webroot>/<name>/releases/download/v1.2.3/
+    rsync -a App-1.2.3.zip gitcodes:<webroot>/<name>/releases/download/v1.2.3/
 
 サイトやリリースのファイルを置いたあとは、`ssh gitcodes gitcodes build <name>` (または git push) で反映する。
 
@@ -110,11 +147,11 @@ GitCodes は、`git push` されたリポジトリから GitHub 風の静的な�
    token は手元の `~/.config/gitcodes/<name>.token` (chmod 600) に保存する。リポジトリ・スクリプト・ログに書かない。
 2. サーバーの持ち主が `gitcodes approve <id>` するまで待つ (それまで token は使えない)。
 3. ソース: `curl -fsS <url>/api/client -o gitcodes-push && chmod +x gitcodes-push` して、リポジトリのフォルダで `./gitcodes-push <name> [branch]`。
-4. リリースのファイル: `curl -T App-1.2.3.dmg "<url>/api/projects/<name>/releases/v1.2.3/App-1.2.3.dmg?latest=App.dmg"`
+4. リリースのファイル: `curl -T App-1.2.3.zip "<url>/api/projects/<name>/releases/v1.2.3/App-1.2.3.zip?latest=App.zip"`
 5. サイト本体: `tar -czf - -C <サイトのフォルダ> . | curl -T - <url>/api/projects/<name>/site`
 
 どれも `Authorization: Bearer <token>` を付ける。トークンは、承認されたプロジェクトにだけ使える。
-`site.toml` の `auto_approve` に書いたアドレスからの申請は、その場で承認済みになる (判定は nginx が入れた `X-Real-IP` だけ)。
+`site.toml` の `auto_approve` に書いたアドレスからの申請は、その場で承認済みになる (判定は nginx が入れた `X-Real-IP` だけ。「安全のために」の 3・4 を参照)。
 
 ## 設定 (`.gitcodes.toml` をリポジトリの一番上に。全部省略できる)
 
@@ -132,8 +169,8 @@ GitCodes は、`git push` されたリポジトリから GitHub 風の静的な�
     github = "owner/repo"         # README の中の GitHub へのリンクをこのサイトの中へ向ける
     issues = "https://example.com/contact"   # "page" なら /<name>/issues/ を作る (本文は issues_html)
     docs = "docs/ja/"             # About のドキュメントへのリンク
-    download = "releases/latest/download/MyApp.dmg"
-    notice = "トップのお知らせ (HTML)"
+    download = "releases/latest/download/MyApp.zip"
+    notice = "トップのお知らせ (HTML。そのまま出るので、リポジトリに書き込める人は好きな HTML を出せる)"
     icon = "img/icon.png"
     hidden = false                # true なら一覧に出さない
     site_dark = false             # サイトのページがダークモード対応なら true (共通フッターも対応する)
