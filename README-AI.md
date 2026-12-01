@@ -46,10 +46,10 @@ GitCodes は、`git push` されたリポジトリから GitHub 風の静的な�
 質問するときは、選択肢とそれぞれの意味 (何が外から使えるようになるか) を添える。答えが無い項目は、いちばん上の選択肢 (閉じた側) にする。
 
 1. **API をどうするか**
-   - 使わない (既定): API を動かさない。プロジェクトは、ssh で入れる管理者が `git push` と rsync で送る。外に開くのは静的なページだけ。
+   - 使わない (既定): API を動かさない (`site.toml` の `api` は `false` のまま。`api.py` は、`api = true` が無いと起動しても何もせずに終わる)。プロジェクトは、ssh で入れる管理者が `git push` と rsync で送る。外に開くのは静的なページだけ。
      このとき、ページの上の「コードを検索」は動かない (検索は API の機能)。
-   - 自分だけが使う: API を動かすが、申請は受け付けない (`requests = "closed"`)。管理者がサーバーで `gitcodes token <name>` して出したトークンだけが使える。
-   - ほかの人の申請も受け付ける: `requests = "open"`。だれでも申請を送れる。公開されるのは、持ち主が `gitcodes approve` したものだけ。
+   - 自分だけが使う: `api = true` にして API を動かすが、申請は受け付けない (`requests = "closed"`)。管理者がサーバーで `gitcodes token <name>` して出したトークンだけが使える。
+   - ほかの人の申請も受け付ける: `api = true` と `requests = "open"`。だれでも申請を送れる (承認待ちは全部で 30 件、同じ接続元から 3 件まで)。公開されるのは、持ち主が `gitcodes approve` したものだけ。
      「安全のために」の 1・2 を持ち主に説明してから選んでもらう。
 2. **自動承認 (`auto_approve`) を使うか**
    - 使わない (既定): 空のまま。
@@ -94,7 +94,8 @@ GitCodes は、`git push` されたリポジトリから GitHub 風の静的な�
    - API を使うなら `/api/` を `127.0.0.1:8791` に渡し、`X-Real-IP` を必ず Web サーバーが上書きする (下の「安全のために」の 3)。
    - SELinux のあるサーバーでは、gitcodes が公開フォルダに `chcon` で読み取り用のラベルを付ける (`chcon` があれば自動)。
 6. API を使うと持ち主が答えたときだけ: `examples/gitcodes-api.service` を元に systemd に入れる (書き込めるのは `<store>`・`<webroot>`・`state/` だけにする)。
-   使わないなら、nginx の `/api/` の部分も入れない。
+   あわせて `site.toml` に `api = true` を書き、`examples/nginx.conf` の `/api/` の部分 (既定では `#` で止めてある) を有効にする。
+   使わないなら、どれもそのまま (オフ) にしておく。
 7. プロジェクトを作る: `gitcodes init <name>` → 手元から `git push` (下を参照)。
 8. 元のサイト (git.satoru.net) 向けの言葉が、コードの中に直接入っている。自分のサイト用に書き換える (`grep -n satoru gitcodes.py api.py` で探せる):
    - `gitcodes.py`: 共通フッター `site_footer()` と各ページの下の帯 (運営者の名前・X へのリンク)、Issues のページの既定の文面、`snapshot_author` の既定のメールアドレス。
@@ -133,7 +134,7 @@ GitCodes は、`git push` されたリポジトリから GitHub 風の静的な�
 6. **API は root で動く例になっている** (`examples/gitcodes-api.service`。書き込める場所を systemd で絞っている)。ssh で push する場合、ページを作る処理は push した人の権限で動く。
    権限を絞りたいときは、専用のユーザーを作り、`<store>`・`<webroot>`・`state/` をそのユーザーの持ち物にする (この形は未確認)。
 7. **申請は、既定では受け付けない** (`site.toml` の `requests`。既定は `"closed"`)。`"open"` にするのは、知らない人からの申請を見て判断する用意があるときだけ
-   (開けると、だれでも申請を送れる。承認待ちは 30 件まで)。コードの検索 (`/api/search`) は、どちらの設定でもトークンなしで使える。
+   (開けると、だれでも申請を送れる。承認待ちは全部で 30 件、同じ接続元から 3 件まで)。API そのものも既定ではオフ (`api = true` で動く)。コードの検索 (`/api/search`) は、どちらの設定でもトークンなしで使える。
 8. **入れる元を確かめる。** `git clone` する URL が本物か、入れる前に `git log` と中身を持ち主が確かめる。更新 (`git pull`) も同じ。
 
 ## 公開フォルダの中: だれが作るか

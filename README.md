@@ -33,7 +33,20 @@ AI にはこう頼めば足ります: 「https://git.satoru.net/gitcodes/source/
     ln -s /opt/gitcodes/gitcodes.py /usr/local/bin/gitcodes
     gitcodes init <name>                    # プロジェクトを作る (push 先とフック、公開フォルダ)
 
-Web サーバーは `examples/nginx.conf`、API を使うなら `examples/gitcodes-api.service` を元にする。
+Web サーバーは `examples/nginx.conf` を元にする。ここまでで開くのは、静的なページと `git clone` だけ。
+
+### 外からの受け口は、どれも既定でオフ
+
+入れただけでは、外からの申請やファイルは一切受け付けない。使うものだけ、自分で順にオンにする。
+
+| 何を | 既定 | オンにするには |
+|---|---|---|
+| API (トークンを持つ人が送れる・コードの検索) | オフ | `site.toml` に `api = true`、`examples/nginx.conf` の `/api/` の部分の `#` を外す、`examples/gitcodes-api.service` を systemd に入れる |
+| 申請の受け付け (だれでも申請を送れる) | オフ | さらに `site.toml` に `requests = "open"` (公開されるのは `gitcodes approve` したものだけ。承認待ちは全部で 30 件、同じ接続元から 3 件まで) |
+| 自動承認 | オフ | `site.toml` の `auto_approve` に、持ち主だけが使う固定のアドレスを書く (おすすめしない) |
+
+API をオンにして申請はオフのまま、という使い方がおすすめ (自分だけが使う)。そのときは `gitcodes token <name>` でトークンを出す。
+設定を変えたら `systemctl restart gitcodes-api`。安全面の注意は `README-AI.md` の「安全のために」にまとめてある。
 以下の説明では、置き場所を `/opt/gitcodes`、push 先を `/srv/git/<name>.git`、公開フォルダを `<webroot>/<name>/`、サイトを `git.satoru.net` として書いている。
 
 いまのところ、フッターのリンクや API の説明の文面には git.satoru.net 向けの言葉 (運営者の名前など) がそのまま入っている。

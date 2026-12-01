@@ -1,4 +1,5 @@
 # /etc/systemd/system/gitcodes-api.service の例 (パスは site.toml に合わせる)
+# API を使うときだけ入れる。site.toml に api = true が無いと、起動しても何もせずに終わる
 [Unit]
 Description=GitCodes API
 After=network.target

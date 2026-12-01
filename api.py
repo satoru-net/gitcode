@@ -20,6 +20,7 @@ UPLOADS = os.path.join(G.STORE, '.uploads')        # 分けて送られたファ
 MAX_PART = 95 * 1024 * 1024                        # 1 回のリクエストで受ける大きさ (Cloudflare の上限 100MB より小さく)
 MAX_TOTAL = 4 * 1024 * 1024 * 1024
 MAX_PENDING = 30                                   # 承認待ちの申請の上限 (いたずら対策)
+MAX_PENDING_IP = 3                                 # 同じ接続元からの承認待ちの上限
 PROTECTED = ('source', 'releases', 'issues')       # サイト本体の入れ替えで触らないフォルダ (gitcodes が作る)
 FILE_RE = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._+-]*$')
 LOCK = threading.Lock()
@@ -385,6 +386,8 @@ class Handler(BaseHTTPRequestHandler):
                 raise Fail(400, 'project は英数字と . _ - (40 文字まで)')
             ip = self.client_ip()
             auto = ip in G.SITE.get('auto_approve', [])   # 持ち主のアドレスからの申請は、その場で承認
+            if not auto and OPEN and sum(1 for r in load_tokens().values() if r.get('status') == 'pending' and r.get('from') == ip) >= MAX_PENDING_IP:
+                raise Fail(429, '同じ接続元からの承認待ちの申請が多すぎます。承認か取り下げを待ってください')
             if not auto and not OPEN:   # 既定: 申請は断る (記録も残さない)。受け付けるのは site.toml で requests = "open" にしたサイトだけ
                 raise Fail(403, 'このサイトは、いま申請を受け付けていません')
             rid, token = new_request(project, str(d.get('note') or ''), status='approved' if auto else 'pending', src=ip)
@@ -551,6 +554,10 @@ class Handler(BaseHTTPRequestHandler):
 
 def main():
     os.umask(0o022)
+    # 既定では動かさない。site.toml に api = true と書いたサイトだけ (入れただけで外からの受け口が開かないように)
+    if G.SITE.get('api') is not True:
+        print('gitcodes-api: site.toml に api = true が無いので、API は起動しません (既定はオフ)。使うときだけ書いてください', file=sys.stderr)
+        sys.exit(0)
     ThreadingHTTPServer(('127.0.0.1', PORT), Handler).serve_forever()
 
 
