@@ -16,6 +16,12 @@ main{padding:24px 0 40px}
 .bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px}
 .btn{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--bd);background:var(--sub);color:var(--fg);border-radius:6px;padding:5px 12px;font-weight:500}
 .btn.green{background:#1f883d;border-color:#1f883d;color:#fff}.btn:hover{text-decoration:none;filter:brightness(1.05)}
+.split{display:inline-flex;position:relative}.split>.btn{border-radius:6px 0 0 6px}.split details{display:flex}
+.split summary{list-style:none;cursor:pointer;padding:5px 7px;border-radius:0 6px 6px 0;border-left-color:rgba(255,255,255,.35);user-select:none}.split summary::-webkit-details-marker{display:none}
+.split .menu{position:absolute;right:0;top:calc(100% + 4px);z-index:20;min-width:260px;max-width:calc(100vw - 32px);background:var(--bg);border:1px solid var(--bd);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.18);padding:4px;font-weight:400}
+.split .menu a{display:flex;gap:10px;align-items:flex-start;padding:8px 10px;border-radius:6px;color:var(--fg);line-height:1.4}.split .menu a:hover{background:var(--sub);text-decoration:none}
+.split .menu .ic{margin:2px 0 0;flex:none}.split .menu .note{overflow-wrap:anywhere}
+@media (max-width:600px){.bar{position:relative}.split{position:static}.split .menu{left:0;right:auto}}
 .crumb{font-size:16px}.crumb b{font-weight:600}
 .box{border:1px solid var(--bd);border-radius:6px;overflow:hidden;margin-bottom:24px}
 .boxhead{background:var(--sub);padding:10px 16px;border-bottom:1px solid var(--bd);display:flex;gap:10px;align-items:center;color:var(--mut);font-size:13px}

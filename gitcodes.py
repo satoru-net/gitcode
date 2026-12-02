@@ -55,6 +55,11 @@ ICON_DIR = SVG.format(c=' d', d='M1.75 1A1.75 1.75 0 0 0 0 2.75v10.5C0 14.22.78 
 ICON_FILE = SVG.format(c='', d='M2 1.75C2 .784 2.784 0 3.75 0h6.586c.464 0 .909.184 1.237.513l2.914 2.914c.329.328.513.773.513 1.237v9.586A1.75 1.75 0 0 1 13.25 16h-9.5A1.75 1.75 0 0 1 2 14.25Zm1.75-.25a.25.25 0 0 0-.25.25v12.5c0 .138.112.25.25.25h9.5a.25.25 0 0 0 .25-.25V6h-2.75A1.75 1.75 0 0 1 9 4.25V1.5Zm6.75.062V4.25c0 .138.112.25.25.25h2.688l-.011-.013-2.914-2.914-.013-.011Z')
 ICON_SUB = SVG.format(c=' d', d='M0 2.75C0 1.784.784 1 1.75 1H5c.55 0 1.07.26 1.4.7l.9 1.2a.25.25 0 0 0 .2.1h6.75c.966 0 1.75.784 1.75 1.75v8.5A1.75 1.75 0 0 1 14.25 15H1.75A1.75 1.75 0 0 1 0 13.25Zm9.42 9.36 2.883-2.677a.25.25 0 0 0 0-.366L9.42 6.39a.249.249 0 0 0-.42.183V8.5H4.75a.75.75 0 0 0 0 1.5H9v1.927c0 .218.26.331.42.183Z')
 ICON_BRANCH = SVG.format(c='', d='M9.5 3.25a2.25 2.25 0 1 1 3 2.122V6A2.5 2.5 0 0 1 10 8.5H6a1 1 0 0 0-1 1v1.128a2.251 2.251 0 1 1-1.5 0V5.372a2.25 2.25 0 1 1 1.5 0v1.836A2.493 2.493 0 0 1 6 7h4a1 1 0 0 0 1-1v-.628A2.25 2.25 0 0 1 9.5 3.25Zm-6 0a.75.75 0 1 0 1.5 0 .75.75 0 0 0-1.5 0Zm8.25-.75a.75.75 0 1 0 0 1.5.75.75 0 0 0 0-1.5ZM4.25 12a.75.75 0 1 0 0 1.5.75.75 0 0 0 0-1.5Z')
+ICON_CARET = SVG.format(c='', d='m4.427 7.427 3.396 3.396a.25.25 0 0 0 .354 0l3.396-3.396A.25.25 0 0 0 11.396 7H4.604a.25.25 0 0 0-.177.427Z')
+# 開いたメニューは、外を押すか Esc で閉じる
+SPLIT_JS = ("<script>(function(){var d=document.querySelector('.split details');if(!d)return;"
+            "document.addEventListener('click',function(e){if(!d.contains(e.target))d.open=false});"
+            "document.addEventListener('keydown',function(e){if(e.key==='Escape')d.open=false})})()</script>")
 ICON_DL = SVG.format(c='', d='M2.75 14A1.75 1.75 0 0 1 1 12.25v-2.5a.75.75 0 0 1 1.5 0v2.5c0 .138.112.25.25.25h10.5a.25.25 0 0 0 .25-.25v-2.5a.75.75 0 0 1 1.5 0v2.5A1.75 1.75 0 0 1 13.25 14ZM7.25 7.689V2a.75.75 0 0 1 1.5 0v5.689l1.97-1.969a.749.749 0 1 1 1.06 1.06l-3.25 3.25a.749.749 0 0 1-1.06 0L4.22 6.78a.749.749 0 1 1 1.06-1.06l1.97 1.969Z')
 
 
@@ -614,7 +619,7 @@ class Project:
                  f'<p class="note"><a href="{self.src}{q(self.zip_name)}">Download ZIP</a> ({size_mb(zsize)})</p></div></div>')
         note = f'<p class="note">{c["notice"]}</p>' if c.get('notice') else ''
         home = (f'{note}<div class="cols"><div><div class="bar">{self.branch_btn()}<a class="btn" href="{self.src}commits.html">{self.hist.count} Commits</a>'
-                f'<span style="flex:1"></span><a class="btn green" href="{self.src}{q(self.zip_name)}">{ICON_DL}Download ZIP</a></div>'
+                f'<span style="flex:1"></span>{self.download_btn(zsize)}</div>'
                 + self.listing('') + self.readme_box('') + f'</div><div>{side}</div></div>')
         write(os.path.join(out, 'index.html'), self.page(f'{c["owner"]}/{repo}: {c["title"]}' if c['owner'] else f'{repo}: {c["title"]}', home))
 
@@ -645,6 +650,21 @@ class Project:
             shutil.rmtree(hook)
 
     # ---- リリース ----
+    def download_btn(self, zsize):
+        """ソースのページの緑のボタン。配布ファイルのあるプロジェクトは、押すと本体 (最新の版) が落ち、▼ からソースの ZIP も選べる"""
+        zip_href = f'{self.src}{q(self.zip_name)}'
+        r = next((r for r in self.releases if r['assets']), None)
+        if not r:
+            return f'<a class="btn green" href="{zip_href}">{ICON_DL}Download ZIP</a>'
+        base = f'{self.url}releases/download/{q(r["tag"])}/'
+        items = ''.join(f'<a href="{base}{q(f)}">{ICON_DL}<span><b>{esc(self.cfg["title"])} {esc(r["ver"])}</b><br>'
+                        f'<span class="note">{esc(f)} · {size_mb(n)}</span></span></a>' for f, n in r['assets'])
+        items += (f'<a href="{zip_href}">{ICON_DL}<span><b>Download Source</b><br>'
+                  f'<span class="note">{esc(self.zip_name)} · {size_mb(zsize)}</span></span></a>')
+        return (f'<span class="split"><a class="btn green" href="{base}{q(r["assets"][0][0])}">{ICON_DL}Download {esc(r["ver"])}</a>'
+                f'<details><summary class="btn green" aria-label="ダウンロードするものを選ぶ" title="ダウンロードするものを選ぶ">{ICON_CARET}</summary>'
+                f'<div class="menu">{items}</div></details></span>' + SPLIT_JS)
+
     def scan_releases(self):
         """リリースの一覧。releases/download/<tag>/ に置いたファイルと、設定の list / history / notes から"""
         g, rc = self.git, self.cfg['releases']
