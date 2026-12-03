@@ -198,7 +198,7 @@ GitCodes は、`git push` されたリポジトリから GitHub 風の静的な�
     group = "シリーズの名前"       # 一覧の見出し (site.toml の [groups] に注記を書ける)
     order = 30                    # 一覧の並び順 (小さいほど先)
     repo = "my-app"               # 既定は <name>。clone の URL (source/<repo>.git) と ZIP の名前になる
-    owner = "yourname"
+    owner = "yourname"            # サイトの持ち主 (site.toml の owner) と違うときだけ、名前の前に「持ち主 / 」と出る
     branch = "main"               # 公開するブランチ
     clone = "mirror"              # "snapshot" = clone 用は履歴なしの 1 コミット (履歴を出したくないとき)
     snapshot_author = "名前 <メール>"

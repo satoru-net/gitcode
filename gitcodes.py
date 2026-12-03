@@ -80,6 +80,11 @@ def minute(ts):
     return time.strftime('%Y-%m-%d %H:%M', time.localtime(int(ts)))
 
 
+def shown_owner(c):
+    """リポジトリの名前の前に「持ち主 / 」を出すか。サイトの持ち主 (site.toml の owner) と同じなら、どれも同じ名前が並ぶだけなので出さない"""
+    return bool(c['owner']) and c['owner'] != SITE.get('owner')
+
+
 def when(t, short=False):
     """'2026-12-01 23:00' → <time>。ブラウザ側 (REL_JS) が「5 分前」「3 時間前」に書き換える。JS が無ければ日付のまま"""
     try:
@@ -282,7 +287,7 @@ class Project:
             tabs += f'<a href="{self.url}releases/"{on("releases")}>Releases</a>'
         if self.has_site:
             tabs += f'<a href="{self.url}">Website</a>'
-        owner = f'<a href="/">{esc(c["owner"])}</a><span class="sep">/</span>' if c['owner'] else ''
+        owner = f'<a href="/">{esc(c["owner"])}</a><span class="sep">/</span>' if shown_owner(c) else ''
         return redact(f'''<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{esc(title)} · GitCodes</title><link rel="stylesheet" href="{css_href()}">{f'<link rel="icon" href="{icon}">' if icon else ''}</head><body>
 {topbar(project=self.name)}
@@ -622,7 +627,7 @@ class Project:
         home = (f'{note}<div class="cols"><div><div class="bar">{self.branch_btn()}<a class="btn" href="{self.src}commits.html">{self.hist.count} Commits</a>'
                 f'<span style="flex:1"></span>{self.download_btn(zsize)}</div>'
                 + self.listing('') + self.readme_box('') + f'</div><div>{side}</div></div>')
-        write(os.path.join(out, 'index.html'), self.page(f'{c["owner"]}/{repo}: {c["title"]}' if c['owner'] else f'{repo}: {c["title"]}', home))
+        write(os.path.join(out, 'index.html'), self.page(f'{c["owner"]}/{repo}: {c["title"]}' if shown_owner(c) else f'{repo}: {c["title"]}', home))
 
     # ---- git clone 用のリポジトリ (source/<repo>.git) ----
     def build_clone(self, pub):
@@ -1112,7 +1117,7 @@ def build_portal():
     for p in ps:
         c = p.cfg
         av = f'<img src="{p.icon}" alt="">' if p.icon else f'<span class="av">{esc(c["title"][:1].upper())}</span>'
-        owner = f'<span class="o">{esc(c["owner"])} / </span>' if c['owner'] else ''
+        owner = f'<span class="o">{esc(c["owner"])} / </span>' if shown_owner(c) else ''
         meta = []
         dl = os.path.join(p.root, 'releases', 'download')
         tags = [t for t in os.listdir(dl) if os.path.isdir(os.path.join(dl, t)) and os.listdir(os.path.join(dl, t))] if os.path.isdir(dl) else []

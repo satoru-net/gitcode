@@ -105,7 +105,7 @@ push すると次ができる (一番上のページの一覧にも載る):
     group = "Win名作復興シリーズ"     # 一覧での見出し
     order = 30                       # 一覧での並び順 (小さいほど先)
     repo = "my-app"                  # リポジトリの名前 (既定は <name>)。clone の URL と ZIP の名前になる
-    owner = "satorunet"
+    owner = "satorunet"            # サイトの持ち主 (site.toml の owner) と違うときだけ、名前の前に「持ち主 / 」と出る
     branch = "main"                  # 公開するブランチ (既定は push されたもの)
     clone = "mirror"                 # "snapshot" にすると、clone 用は履歴なしの 1 コミット (履歴を出したくないとき)
     github = "owner/repo"            # README の中の GitHub へのリンクを、このサイトの中に向ける
