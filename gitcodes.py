@@ -1023,6 +1023,8 @@ def activity_graph(per):
             + panel(0, 'pc', '回', 'コミットの回数', 'コミットした日') + panel(1, 'pf', 'ファイル', '更新したファイルの数', '更新した日') + '</div>\n')
 
 
+ICON_EYE = ('<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" role="img" aria-label="表示回数">'
+            '<path d="M1 8s2.5-4.75 7-4.75S15 8 15 8s-2.5 4.75-7 4.75S1 8 1 8Z"/><circle cx="8" cy="8" r="2"/></svg>')
 POP_FILE = os.path.join(HOME, 'state', 'popularity.json')
 POP_BOT = re.compile(r'bot|crawl|spider|slurp|curl|wget|python|go-http|java/|headless|scan|monitor|preview|fetch|facebookexternalhit|feed|http-client|libwww|okhttp|axios|node|scrapy|archive', re.I)
 POP_DEEP = ('source/blob/', 'source/raw/', 'source/tree/')   # ブラウザを名乗るクローラーが総なめするので数えない (ファイルの多さの順になってしまう)
@@ -1129,7 +1131,7 @@ def build_portal():
         if p.has_site:
             meta.append(f'<a href="{p.url}">サイト</a>')
         if pop.get(p.name):
-            meta.append(f'<span title="過去 30 日のページの表示回数">{pop[p.name]:,} PV</span>')
+            meta.append(f'<span class="pv" title="過去 30 日のページの表示回数">{ICON_EYE}{pop[p.name]:,}</span>')
         feed += [(x[3], p, x) for x in commits]
         try:
             with open(os.path.join(p.root, 'source', 'activity.json'), encoding='utf-8') as f:
