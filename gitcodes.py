@@ -5,6 +5,7 @@
   gitcodes build <name>     ページを作り直す (push すると post-receive フックがこれを呼ぶ)
   gitcodes build-all        全プロジェクトを作り直す (見た目を変えたあとなど)
   gitcodes portal           一番上のページ (プロジェクトの一覧) だけ作り直す
+  gitcodes popular [--all]  アクセスログからプロジェクトごとの PV (ページの表示回数) を数え直して、一番上のページを作り直す (site.toml の access_log)
   gitcodes list             プロジェクトの一覧
   gitcodes requests [--all] API の申請の一覧 (承認待ち)
   gitcodes approve <id>     申請を承認する (そのトークンで、そのプロジェクトに送れるようになる) / deny <id> / revoke <id>
@@ -1022,9 +1023,86 @@ def activity_graph(per):
             + panel(0, 'pc', '回', 'コミットの回数', 'コミットした日') + panel(1, 'pf', 'ファイル', '更新したファイルの数', '更新した日') + '</div>\n')
 
 
+POP_FILE = os.path.join(HOME, 'state', 'popularity.json')
+POP_BOT = re.compile(r'bot|crawl|spider|slurp|curl|wget|python|go-http|java/|headless|scan|monitor|preview|fetch|facebookexternalhit|feed|http-client|libwww|okhttp|axios|node|scrapy|archive', re.I)
+POP_DEEP = ('source/blob/', 'source/raw/', 'source/tree/')   # ブラウザを名乗るクローラーが総なめするので数えない (ファイルの多さの順になってしまう)
+POP_LINE = re.compile(r'^([^\[]*)\[(\d\d)/(\w{3})/(\d{4}):[^\]]*\] "(?:GET) /([A-Za-z0-9][A-Za-z0-9._-]*)/(\S*) [^"]*" (200|304) \S+ "[^"]*" "([^"]*)"')
+
+
+def popularity():
+    """プロジェクトごとの PV (過去 30 日のページの表示回数。gitcodes popular が数えたもの)。数えていなければ {}"""
+    import datetime
+    try:
+        with open(POP_FILE, encoding='utf-8') as f:
+            days = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    since = (datetime.date.today() - datetime.timedelta(days=29)).isoformat()
+    pop = {}
+    for d, per in days.items():
+        if d >= since:
+            for n, v in per.items():
+                pop[n] = pop.get(n, 0) + v
+    return pop
+
+
+def cmd_popular(everything=False):
+    """アクセスログ (site.toml の access_log。nginx の combined 形式、先頭にホスト名が付いていてもよい) から、プロジェクトごと・日ごとの PV を数える。
+    PV = /<name>/ より下のページ (/ か .html で終わる URL) が開かれた回数 (ボット・持ち主の回線は数えない。絵・CSS・ダウンロードと、ソースの個別のファイル・フォルダのページは PV に入れない)。
+    残すのは数だけ (state/popularity.json)。アドレスは残さない。ふだんは新しいログ 3 つだけを読む (--all で残っているログを全部)"""
+    import glob, gzip
+    log = SITE.get('access_log')
+    if not log:
+        raise SystemExit('site.toml に access_log (アクセスログの場所) がありません。')
+    files = sorted(glob.glob(log + '*'), key=os.path.getmtime, reverse=True)
+    if not everything:
+        files = files[:3]
+    host = SITE_URL.split('//')[1].split('/')[0]
+    mine = set(SITE.get('auto_approve') or [])
+    names = set(projects())
+    mon = {m: f'{i:02d}' for i, m in enumerate('Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(), 1)}
+    seen = {}   # 日 → プロジェクト → PV
+    for fn in files:
+        with (gzip.open if fn.endswith('.gz') else open)(fn, 'rt', encoding='utf-8', errors='replace') as f:
+            for line in f:
+                if host not in line and line.count(' ', 0, line.find('[')) > 3:   # 先頭にホスト名が付く形で、よそのサイトの行
+                    continue
+                m = POP_LINE.match(line)
+                if not m:
+                    continue
+                head = m.group(1).split()
+                if len(head) == 4 and head[0] != host:
+                    continue
+                ip = head[-3] if len(head) >= 3 else ''
+                name, rest, ua = m.group(5), m.group(6).split('?')[0], m.group(8)
+                if name not in names or ip in mine or not ua or POP_BOT.search(ua) or not (rest == '' or rest.endswith(('/', '.html'))) or rest.startswith(POP_DEEP):
+                    continue
+                per = seen.setdefault(f'{m.group(4)}-{mon.get(m.group(3), "00")}-{m.group(2)}', {})
+                per[name] = per.get(name, 0) + 1
+    try:
+        with open(POP_FILE, encoding='utf-8') as f:
+            days = json.load(f)
+    except (OSError, ValueError):
+        days = {}
+    for d, per in seen.items():
+        old = days.setdefault(d, {})
+        for n, v in per.items():
+            old[n] = max(old.get(n, 0), v)   # 読んだログに 1 日ぶんが入りきっていないときに、数を減らさない
+    for d in sorted(days)[:-120]:
+        del days[d]
+    os.makedirs(os.path.dirname(POP_FILE), exist_ok=True)
+    write(POP_FILE, json.dumps(days, sort_keys=True))
+    build_portal()
+    pop = popularity()
+    for n in sorted(pop, key=lambda n: -pop[n]):
+        print(f'{pop[n]:7d}  {n}')
+
+
 def build_portal():
     """一番上のページ: プロジェクトの一覧"""
     ps = listed()
+    pop = popularity()
+    rows = []
     body = side = ''
     feed = []
     per = []
@@ -1050,6 +1128,8 @@ def build_portal():
             meta.append('更新 ' + when(commits[0][3], short=True))
         if p.has_site:
             meta.append(f'<a href="{p.url}">サイト</a>')
+        if pop.get(p.name):
+            meta.append(f'<span title="過去 30 日のページの表示回数">{pop[p.name]:,} PV</span>')
         feed += [(x[3], p, x) for x in commits]
         try:
             with open(os.path.join(p.root, 'source', 'activity.json'), encoding='utf-8') as f:
@@ -1057,15 +1137,20 @@ def build_portal():
         except (OSError, ValueError):
             pass
         side += f'<li><a href="{p.src}">{av}<span>{owner}{esc(c["repo"])}</span></a></li>\n'
-        body += (f'<div class="repo-row">{av}<div><a class="name" href="{p.src}">{owner}{esc(c["repo"])}</a>'
+        rows.append([pop.get(p.name, 0), commits[0][3] if commits else '', len(rows)])
+        body += (f'<div class="repo-row" style="--p:\x00p{len(rows) - 1};--u:\x00u{len(rows) - 1}">{av}<div><a class="name" href="{p.src}">{owner}{esc(c["repo"])}</a>'
                  f'<p>{esc(c["title"])} — {esc(c["summary"] or c["description"])}</p><div class="meta">' + ''.join(f'<span>{m}</span>' for m in meta) + '</div></div></div>\n')
+    # 並び順 (人気順・更新順) は、行ごとの順位を CSS の order に渡して、ラジオボタンと CSS だけで切り替える。人気を数えていなければ、設定の order の順
+    for k, key in (('p', lambda r: (-r[0], r[2])), ('u', lambda r: r[1])):
+        for rank, r in enumerate(sorted(rows, key=key, reverse=(k == 'u'))):
+            body = body.replace(f'\x00{k}{r[2]}"', f'{rank}"').replace(f'\x00{k}{r[2]};', f'{rank};')
     feed.sort(key=lambda x: x[0], reverse=True)
     feed = ''.join(f'<li><a class="p" href="{p.src}commits.html">{esc(p.cfg["repo"])}</a><span class="s">{esc(x[1])}</span><span class="d">{esc(x[2])} · {when(x[3], short=True)}</span><code>{esc(x[0])}</code></li>\n'
                    for _, p, x in feed[:20])
     with open(os.path.join(HOME, 'portal.html'), encoding='utf-8') as f:
         tpl = f.read()
     icon = 'data:image/svg+xml,' + quote('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#1f2328"/><path d="M19.5 10.5 25 16l-5.5 5.5M12.5 10.5 7 16l5.5 5.5" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>')
-    write(os.path.join(WEBROOT, 'index.html'), redact(tpl.replace('{{projects}}', body).replace('{{side}}', side).replace('{{feed}}', feed).replace('{{activity}}', activity_graph(per)).replace('{{script}}', REL_JS).replace('{{css}}', css_href()).replace('{{count}}', str(len(ps))).replace('{{footer}}', site_footer(ps)).replace('{{favicon}}', icon)))
+    write(os.path.join(WEBROOT, 'index.html'), redact(tpl.replace('{{projects}}', body).replace('{{sort}}', '人気順' if pop else '標準').replace('{{side}}', side).replace('{{feed}}', feed).replace('{{activity}}', activity_graph(per)).replace('{{script}}', REL_JS).replace('{{css}}', css_href()).replace('{{count}}', str(len(ps))).replace('{{footer}}', site_footer(ps)).replace('{{favicon}}', icon)))
     inject_footers(ps)
     publish_css()
     relabel(os.path.join(WEBROOT, 'index.html'))
@@ -1155,6 +1240,8 @@ def main():
         build_portal()
     elif a == ['portal']:
         build_portal()
+    elif a in (['popular'], ['popular', '--all']):
+        cmd_popular(len(a) == 2)
     elif a == ['guide']:
         # サーバーごとの覚え書き (AGENTS.md。公開しない) があればそれを、無ければ公開している AI 向けの説明を出す
         guide = next(f for f in (os.path.join(HOME, n) for n in ('AGENTS.md', 'README-AI.md')) if os.path.exists(f))

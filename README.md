@@ -59,6 +59,7 @@ API をオンにして申請はオフのまま、という使い方がおすす�
     gitcodes build <name>    ページを作り直す (push すると自動で走る)
     gitcodes build-all       全プロジェクトを作り直す (見た目を変えたあと)
     gitcodes portal          一番上のページだけ作り直す
+    gitcodes popular         アクセスログからプロジェクトごとの PV を数え直す (--all で残っているログ全部。site.toml の access_log。1 時間ごとに自動実行する)
     gitcodes list            プロジェクトの一覧
     gitcodes requests [--all] / approve <id> / deny <id> / revoke <id> / token <name>    API の申請と承認
 

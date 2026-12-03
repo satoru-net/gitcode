@@ -15,7 +15,11 @@ body{min-height:100vh;display:flex;flex-direction:column}body>.gcf{margin-top:au
 .bigsearch input{flex:1;min-width:0;font:inherit;font-size:16px;padding:10px 14px;border:1px solid var(--bd);border-radius:6px;background:var(--bg);color:var(--fg)}
 .bigsearch input:focus{outline:2px solid var(--link);outline-offset:-1px}.bigsearch button{font:inherit;cursor:pointer}
 .hint{color:var(--mut);font-size:12px;margin:0 0 28px}
-.repo-row{padding:16px;border-top:1px solid var(--bd);display:flex;gap:14px}.repo-row:first-child{border-top:0}
+.repo-row{padding:16px;border-top:1px solid var(--bd);display:flex;gap:14px;margin-top:-1px}
+.repos{display:flex;flex-direction:column}.rs{position:relative}.rs>input{position:absolute;opacity:0;pointer-events:none}
+#rs-p:checked~.repos .repo-row{order:var(--p)}#rs-u:checked~.repos .repo-row{order:var(--u)}
+#rs-p:checked~h2 label[for=rs-p],#rs-u:checked~h2 label[for=rs-u]{background:var(--sub);color:var(--fg);font-weight:600}
+#rs-p:focus-visible~h2 label[for=rs-p],#rs-u:focus-visible~h2 label[for=rs-u]{outline:2px solid var(--link);outline-offset:-2px}
 .repo-row>img,.repo-row>.av{width:40px;height:40px;border-radius:9px;flex:none;font-size:18px}
 .repo-row .name{font-size:16px;font-weight:600}.repo-row .name .o{font-weight:400}
 .repo-row p{margin:2px 0 6px;color:var(--mut)}.repo-row .meta{display:flex;gap:4px 16px;flex-wrap:wrap;color:var(--mut);font-size:12px}
@@ -47,9 +51,10 @@ body{min-height:100vh;display:flex;flex-direction:column}body>.gcf{margin-top:au
 <div>
 <form class="bigsearch" action="/api/search" role="search"><input type="search" name="q" placeholder="すべてのプロジェクトのコードを検索" aria-label="コードを検索" autofocus><button class="btn" type="submit">検索</button></form>
 <p class="hint">ファイルの中身とファイル名を検索します (大文字・小文字は区別しません)。</p>
-<h2>リポジトリ</h2>
-<div class="box">
-{{projects}}</div>
+<div class="rs"><input type="radio" name="rs" id="rs-p" checked><input type="radio" name="rs" id="rs-u">
+<h2>リポジトリ <span class="seg" style="margin-left:auto"><label for="rs-p">{{sort}}</label><label for="rs-u">更新順</label></span></h2>
+<div class="box repos">
+{{projects}}</div></div>
 {{activity}}<h2>最近のコミット</h2>
 <div class="box"><ul class="commits feed">
 {{feed}}</ul></div>

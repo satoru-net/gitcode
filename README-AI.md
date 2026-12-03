@@ -109,6 +109,7 @@ GitCodes は、`git push` されたリポジトリから GitHub 風の静的な�
     gitcodes build <name>    ページを作り直す (push すると自動で走る)
     gitcodes build-all       全プロジェクトを作り直す (見た目を変えたあと)
     gitcodes portal          一番上のページと共通フッターだけ作り直す
+    gitcodes popular         アクセスログからプロジェクトごとの PV を数え直す (--all で残っているログ全部。site.toml の access_log。1 時間ごとに自動実行する)
     gitcodes list            プロジェクトの一覧
     gitcodes guide           この説明を出す
     gitcodes requests [--all]            API の申請 (承認待ち / 全部)

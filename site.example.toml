@@ -20,6 +20,10 @@ requests = "closed"
 # 書くなら持ち主だけが使う固定のアドレスに限る。CDN・プロキシ・共有回線のアドレスは書かない (README-AI.md の「安全のために」)
 auto_approve = []
 
+# アクセスログ (nginx の combined 形式。先頭に $host が付いていてもよい)。書くと、gitcodes popular がプロジェクトごとの PV を数えて、
+# 一番上のページの「人気順」に使う (cron や systemd timer で 1 時間ごとに実行する)。残すのは日ごとの数だけ。書かなければ「標準」(order の順) になる
+# access_log = "/var/log/nginx/access.log"
+
 # 公開するもの (ページ・raw・ZIP・clone 用リポジトリ) から伏せる文字列 = 置き換え
 [redact]
 # "203.0.113.10" = "SERVER"
