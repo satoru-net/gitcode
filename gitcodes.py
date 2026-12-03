@@ -846,6 +846,7 @@ FOOT_CSS = (
     '.gcf-col h3{font-size:.75rem;font-weight:700;letter-spacing:.12em;color:#6e6e73;margin:4px 0 12px;padding:0;border:0}'
     '.gcf-col a{display:flex;align-items:center;gap:8px;color:#1d1d1f;text-decoration:none;font-size:.9rem;padding:4px 0}.gcf-col a:hover{color:#0066cc}'
     '.gcf-col img,.gcf-av{width:18px;height:18px;border-radius:4px;flex:none;margin:0}'
+    '.gcf-col a.gcf-more{color:#6e6e73;font-size:.85rem;margin-top:4px}.gcf-col a.gcf-more:hover{color:#0066cc}'
     '.gcf-av{background:#1f2328;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:700}'
     '.gcf-bottom{display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;border-top:1px solid #e3e4e8;padding-top:16px;padding-bottom:26px;font-size:.8rem;color:#6e6e73}'
     '.gcf-bottom a{color:#6e6e73;text-decoration:none;font-weight:700}.gcf-bottom a:hover{color:#0066cc}'
@@ -892,13 +893,36 @@ def foot_owner():
 FOOT_BEGIN, FOOT_END = '<!-- gitcodes:footer -->', '<!-- /gitcodes:footer -->'
 
 
+def foot_projects(ps):
+    """フッターに出すプロジェクト。全部は並べず、主要でよく更新されているものだけを上から footer.projects 件 (既定 5)。
+    順番: 設定 featured = true のもの → 過去 30 日のコミットが多いもの → 最後の更新が新しいもの。残りは「すべてのプロジェクト」のリンクにまとめる"""
+    import datetime
+    n = FOOT.get('projects', 5)
+    if not isinstance(n, int) or n <= 0 or len(ps) <= n:
+        return ps
+    since = (datetime.date.today() - datetime.timedelta(days=29)).isoformat()
+
+    def key(p):
+        try:
+            with open(os.path.join(p.root, 'source', 'activity.json'), encoding='utf-8') as f:
+                days = {k: (v[0] if isinstance(v, list) else v) for k, v in json.load(f).items()}
+        except (OSError, ValueError):
+            days = {}
+        live = [k for k, v in days.items() if v]
+        return (not p.cfg.get('featured'), -sum(days[k] for k in live if k >= since), -int(max(live, default='0').replace('-', '')), p.cfg['order'], p.name)
+    return sorted(ps, key=key)[:n]
+
+
 def site_footer(ps, lang='ja', dark=True):
     about, h_proj, h_link, lic = FOOT_TEXT[lang]
     links = ''
-    for p in ps:
+    top = foot_projects(ps)
+    for p in top:
         href = p.url + ('en/' if lang == 'en' and os.path.isfile(os.path.join(p.root, 'en', 'index.html')) else '')
         av = f'<img src="{p.icon}" alt="" width="18" height="18">' if p.icon else f'<span class="gcf-av">{esc(p.cfg["title"][:1].upper())}</span>'
         links += f'<a href="{href}">{av}{esc(p.cfg["title"])}</a>'
+    if len(top) < len(ps):
+        links += f'<a class="gcf-more" href="/">{"All projects" if lang == "en" else "すべてのプロジェクト"} ({len(ps)}) →</a>'
     return (f'<style>{FOOT_CSS}{FOOT_DARK if dark else ""}</style><div class="gcf" role="contentinfo"><div class="gcf-w gcf-in"><div class="gcf-brand">'
             '<div class="gcf-logo"><span class="gcf-mark"><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="m11.28 3.22 4.25 4.25a.75.75 0 0 1 0 1.06l-4.25 4.25a.75.75 0 0 1-1.06-1.06L13.94 8l-3.72-3.72a.75.75 0 0 1 1.06-1.06Zm-6.56 0a.75.75 0 0 1 0 1.06L1.06 8l3.72 3.72a.75.75 0 0 1-1.06 1.06L-.53 8.53a.75.75 0 0 1 0-1.06l4.25-4.25a.75.75 0 0 1 1.06 0Z" transform="translate(.5 0)"/></svg></span>'
             f'<div><b>GitCodes</b><small>{esc(SITE_URL.split("//")[1].strip("/"))}</small></div></div><p>{about}</p></div>'

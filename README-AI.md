@@ -208,6 +208,7 @@ GitCodes は、`git push` されたリポジトリから GitHub 風の静的な�
     notice = "トップのお知らせ (HTML。そのまま出るので、リポジトリに書き込める人は好きな HTML を出せる)"
     icon = "img/icon.png"
     hidden = false                # true なら一覧に出さない
+    featured = false              # true ならフッターのプロジェクトの欄に必ず出す (ふつうは、よく更新されているものが自動で選ばれる)
     site_dark = false             # サイトのページがダークモード対応なら true (共通フッターも対応する)
     activity_authors = ["名前"]   # 更新の頻度のグラフに数える作者 (フォークで、元のプロジェクトのコミットを数えたくないとき)
 
