@@ -895,12 +895,13 @@ FOOT_BEGIN, FOOT_END = '<!-- gitcodes:footer -->', '<!-- /gitcodes:footer -->'
 
 
 def foot_projects(ps):
-    """フッターに出すプロジェクト。全部は並べず、主要でよく更新されているものだけを上から footer.projects 件 (既定 5)。
-    順番: 設定 featured = true のもの → 過去 30 日のコミットが多いもの → 最後の更新が新しいもの。残りは「すべてのプロジェクト」のリンクにまとめる"""
+    """フッターに出すプロジェクト。全部は並べず、人気順 (一番上のページと同じ PV の順) に上から footer.projects 件 (既定 5)。
+    順番: 設定 featured = true のもの → 過去 30 日の PV が多いもの → (PV を数えていなければ) 過去 30 日のコミットが多いもの → 最後の更新が新しいもの。残りは「すべてのプロジェクト」のリンクにまとめる"""
     import datetime
     n = FOOT.get('projects', 5)
-    if not isinstance(n, int) or n <= 0 or len(ps) <= n:
-        return ps
+    if not isinstance(n, int) or n <= 0:
+        n = len(ps)
+    pop = popularity()
     since = (datetime.date.today() - datetime.timedelta(days=29)).isoformat()
 
     def key(p):
@@ -910,7 +911,7 @@ def foot_projects(ps):
         except (OSError, ValueError):
             days = {}
         live = [k for k, v in days.items() if v]
-        return (not p.cfg.get('featured'), -sum(days[k] for k in live if k >= since), -int(max(live, default='0').replace('-', '')), p.cfg['order'], p.name)
+        return (not p.cfg.get('featured'), -pop.get(p.name, 0), -sum(days[k] for k in live if k >= since), -int(max(live, default='0').replace('-', '')), p.cfg['order'], p.name)
     return sorted(ps, key=key)[:n]
 
 
