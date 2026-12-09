@@ -154,7 +154,7 @@ def help_html():
     flush()
     return f'''<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>API · GitCodes</title><meta name="description" content="GitCodes (git.satoru.net) にプロジェクトを公開するための API">
-<link rel="stylesheet" href="{G.css_href()}"></head><body>
+<link rel="stylesheet" href="{G.css_href()}"><link rel="icon" href="{G.GC_ICON}"></head><body>
 <div class="gc"><a href="/"><b>GitCodes</b></a></div>
 <header class="top"><div class="wrap"><div class="repo"><a href="/">GitCodes</a><span class="sep">/</span><b>API</b></div>
 <p class="desc">{intro}</p><nav class="tabs"><a href="/api/" class="on">使い方</a><a href="/api/?format=text">テキスト (AI・curl 向け)</a><a href="/api/client">gitcodes-push</a></nav></div></header>
@@ -216,7 +216,7 @@ def search_html(q, project, hits, cut, msg=''):
     if project:
         scope = f' · <a href="/api/search?q={G.q(q)}">すべてのプロジェクトで検索</a>'
     return f'''<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{G.esc(q)} · 検索 · GitCodes</title><meta name="robots" content="noindex"><link rel="stylesheet" href="{G.css_href()}"></head><body>
+<title>{G.esc(q)} · 検索 · GitCodes</title><meta name="robots" content="noindex"><link rel="stylesheet" href="{G.css_href()}"><link rel="icon" href="{G.GC_ICON}"></head><body>
 {G.topbar(q, project)}
 <main><div class="wrap"><div class="bar"><span class="crumb"><b>コードの検索</b>{" · " + G.esc(project) if project else ""}</span></div>
 <p class="note">{head}{scope}</p>{body}</div></main>

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """GitCodes (git.satoru.net) — git push されたリポジトリから、GitHub 風のページを同じ形で作る。
 
+  gitcodes setup            最初のセットアップの画面 (site.toml を作る。設定がまだ無いときは、どのコマンドでもこれが出る)
   gitcodes init <name>      プロジェクトを作る (push 先のリポジトリ <store>/<name>.git と、サイトのフォルダ)
   gitcodes build <name>     ページを作り直す (push すると post-receive フックがこれを呼ぶ)
   gitcodes build-all        全プロジェクトを作り直す (見た目を変えたあとなど)
@@ -25,10 +26,123 @@
 設定は、リポジトリの一番上の .gitcodes.toml と、サーバーの projects/<name>.toml (こちらが優先)。README.md を参照。
 """
 import fcntl, hashlib, html, json, os, re, shutil, subprocess, sys, time, tomllib
-from urllib.parse import quote
+from urllib.parse import quote, unquote
 
 HOME = os.path.dirname(os.path.realpath(__file__))
-with open(os.path.join(HOME, 'site.toml'), 'rb') as _f:
+SITE_FILE = os.path.join(HOME, 'site.toml')
+
+
+def setup():
+    """最初のセットアップの画面。質問に答えると site.toml ができる。外に向けた受け口 (API・申請) は、ここで「はい」と答えない限りオフ"""
+    if os.path.exists(SITE_FILE):
+        raise SystemExit(f'すでに設定があります: {SITE_FILE}\n変えるときは、このファイルを直接書き換えてください (やり直すなら、消してから gitcodes setup)。')
+    if not (sys.stdin.isatty() and sys.stdout.isatty()):
+        raise SystemExit('gitcodes: まだ設定 (site.toml) がありません。\n'
+                         '  端末で gitcodes setup を実行すると、セットアップの画面が出ます (質問に答えると site.toml ができます)。\n'
+                         '  手で書くなら: site.example.toml を site.toml にコピーして書き換えます。\n'
+                         '  AI が入れるときは、先に README-AI.md の「入れる前に持ち主に質問すること」を持ち主に尋ねてください。')
+    bar = '=' * 62
+
+    def ask(q, default='', check=None, note=''):
+        if note:
+            print('    ' + note.replace('\n', '\n    '))
+        while True:
+            v = input(f'  {q}' + (f' [{default}]' if default else '') + ': ').strip() or default
+            err = check(v) if check else ('' if v else '入力してください')
+            if not err:
+                print()
+                return v
+            print(f'    ! {err}')
+
+    def yes(q, note=''):   # 既定は必ず「いいえ」
+        return ask(q + ' (y/N)', 'N', lambda v: '' if v.lower() in ('y', 'yes', 'n', 'no') else 'y か n で答えてください', note).lower().startswith('y')
+
+    print(f'\n{bar}\n  GitCodes のセットアップ\n{bar}\n'
+          '  まだ設定がないので、最初の設定をします。質問に答えると site.toml ができます。\n'
+          '  [ ] の中は既定の値です (Enter だけでそれになります)。Ctrl-C でいつでもやめられます (何も書きません)。\n'
+          '  外に向けた受け口 (API・申請) は、ここで y と答えない限りオフのままです。\n')
+    try:
+        print('[1/3] サイト\n')
+        url = ask('サイトの URL (例: https://git.example.com/)',
+                  check=lambda v: '' if re.match(r'^https?://[^/\s]+(/\S*)?$', v) else 'http:// か https:// で始まる URL を書いてください').rstrip('/') + '/'
+        host = url.split('//')[1].split('/')[0].split(':')[0]
+        absdir = lambda v: '' if v.startswith('/') and v.rstrip('/') else '/ で始まるフォルダを書いてください'
+        webroot = ask('公開するフォルダ', f'/var/www/{host}', absdir, 'Web サーバー (nginx など) が配るフォルダです。').rstrip('/')
+        store = ask('push 先のリポジトリを置くフォルダ', '/srv/git', absdir, '全履歴とメールアドレスが入るので、公開するフォルダの外にします。').rstrip('/')
+        if (store + '/').startswith(webroot + '/'):
+            raise SystemExit('push 先のフォルダが、公開するフォルダの中にあります。別の場所にして、もう一度 gitcodes setup を実行してください。')
+        owner = ask('持ち主の名前 (ページに出ます。メールアドレスは書かない)', check=lambda v: '' if v and '@' not in v else '名前を書いてください (メールアドレスは書かない)')
+        ssh = ask('push に使う ssh の宛先の名前', 'gitcodes',
+                  lambda v: '' if re.match(r'^[A-Za-z][A-Za-z0-9_-]*$', v) else '英数字の名前にしてください (アドレスそのものは書かない)',
+                  '手元の ~/.ssh/config の Host 名です。ページや文書に出るので、サーバーのアドレスそのものは書きません。')
+        issues = ask('不具合の報告先の URL (無ければ Enter)', check=lambda v: '' if not v or v.startswith('http') else 'URL を書くか、空のままにしてください')
+
+        print('[2/3] 外に向けた受け口 (どれも既定はオフ)\n')
+        api = yes('API を使いますか',
+                  'API を使うと、ssh を使わずに、トークンを持つ人がソース・リリース・サイトを送れるようになります。\n'
+                  '使わないなら、外に開くのは静的なページと git clone だけです (あとから site.toml で変えられます)。')
+        req = api and yes('知らない人からの申請を受け付けますか',
+                          '受け付けると、だれでも「プロジェクトを置きたい」という申請を送れるようになります (公開されるのは、あなたが承認したものだけ)。\n'
+                          '受け付けないなら、プロジェクトを足せるのは、このサーバーで gitcodes init / gitcodes token を実行できる人だけです。')
+
+        print('[3/3] 確かめる\n')
+        for k, v in (('サイトの URL', url), ('公開するフォルダ', webroot), ('push 先のフォルダ', store), ('持ち主', owner), ('ssh の宛先', ssh),
+                     ('不具合の報告先', issues or '(なし)'), ('API', '使う' if api else '使わない'),
+                     ('申請', '受け付ける' if req else '受け付けない'), ('自動承認', 'なし')):
+            print(f'    {k:　<10} {v}')
+        print()
+        if not ask('この内容で site.toml を作りますか (Y/n)', 'Y', lambda v: '' if v.lower() in ('y', 'yes', 'n', 'no') else 'y か n で答えてください').lower().startswith('y'):
+            raise SystemExit('やめました (何も書いていません)。')
+    except (KeyboardInterrupt, EOFError):
+        raise SystemExit('\nやめました (何も書いていません)。')
+
+    q = lambda v: json.dumps(v, ensure_ascii=False)
+    text = f"""# GitCodes 全体の設定 (gitcodes setup が作った)。公開しない。項目の説明と、ほかに書けるもの ([redact]・[groups]・[footer]) は site.example.toml を参照
+url = {q(url)}
+webroot = {q(webroot)}        # 公開するフォルダ
+store = {q(store)}          # push 先のリポジトリ (公開しない)
+ssh = {q(ssh)}            # push に使う ssh の宛先 (手元の ~/.ssh/config の Host 名)
+owner = {q(owner)}          # 既定の持ち主の名前
+issues = {q(issues)}         # 既定の Issues の行き先
+
+# ---- 外に向けた受け口。使うものだけ、自分でオンにする ----
+api = {'true' if api else 'false'}                 # API (api.py) を動かすか
+requests = {q('open' if req else 'closed')}       # API の申請を受け付けるか ("open" / "closed")
+auto_approve = []           # このアドレスからの申請を自動で承認する。空のままが安全
+
+# 公開するものから伏せる文字列 = 置き換え (サーバーのアドレスなど)
+[redact]
+"""
+    fd = os.open(SITE_FILE, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, 'w', encoding='utf-8') as f:
+        f.write(text)
+    made = []
+    for d in (webroot, store):
+        try:
+            os.makedirs(d, exist_ok=True)
+        except OSError as e:
+            made.append(f'  ! フォルダを作れませんでした ({d}): {e.strerror}。作ってから先へ進んでください。')
+    cmd = 'gitcodes' if shutil.which('gitcodes') else os.path.join(HOME, 'gitcodes.py')
+    print(f'\n{bar}\n  できました: {SITE_FILE}\n{bar}')
+    print('\n'.join(made + [
+        '  次にすること:',
+        f'   1. Web サーバーで {webroot} を配る (例: {os.path.join(HOME, "examples/nginx.conf")})',
+        f'   2. プロジェクトを作る:  {cmd} init <name>   → 手元から git push',
+        '   3. サーバーのアドレスを伏せるなら、site.toml の [redact] に書く'] + ([
+        '   4. API を動かす: examples/gitcodes-api.service を systemd に入れ、nginx.conf の /api/ の部分の # を外す',
+        '      ' + ('申請は gitcodes requests で見て、gitcodes approve <id> で承認する' if req else 'トークンは gitcodes token <name> で出す')] if api else [
+        '  API と申請はオフです。使うときは、site.toml の api・requests を書き換えます。']) + ['']))
+
+
+if not os.path.exists(SITE_FILE):   # 初めて動かしたとき: セットアップの画面を出す (端末でなければ、やり方を伝えて止まる)
+    if __name__ != '__main__':      # api.py などから読まれたとき (サービスが再起動を繰り返さないよう、正常終了にする)
+        print('gitcodes: まだ設定 (site.toml) がありません。端末で gitcodes setup を実行してください', file=sys.stderr)
+        sys.exit(0)
+    if sys.argv[1:2] == ['hook']:
+        sys.stdin.read()
+    setup()
+    sys.exit(0)
+with open(SITE_FILE, 'rb') as _f:
     SITE = tomllib.load(_f)
 WEBROOT = os.environ.get('GITCODES_WEBROOT') or SITE['webroot']   # (環境変数は試すとき用)
 STORE = os.environ.get('GITCODES_STORE') or SITE['store']
@@ -61,6 +175,80 @@ ICON_CARET = SVG.format(c='', d='m4.427 7.427 3.396 3.396a.25.25 0 0 0 .354 0l3.
 SPLIT_JS = ("<script>(function(){var d=document.querySelector('.split details');if(!d)return;"
             "document.addEventListener('click',function(e){if(!d.contains(e.target))d.open=false});"
             "document.addEventListener('keydown',function(e){if(e.key==='Escape')d.open=false})})()</script>")
+# 配布ファイル (releases/download/) はページに直接リンクを置かない (Google にマルウェアの配布と見られて ban されるのを避ける。持ち主の指示)。
+# href はリリースのページにして、押したときに JS で URL を組み立てる (プロジェクトのサイトのダウンロードボタンと同じやり方)
+# 押すとまず確認の画面 (ファイル名・大きさ) を出す。ボット対策に、ロゴ (プロジェクトのアイコン) を真ん中の円にちょうどはめたら
+# はじめて落とす (持ち主の指示)。人の操作 (isTrusted) だけを受け付ける。キーボードでは → ← キーで動かせる。
+# GitCodes のページ (page()) と、プロジェクトのサイトのページ (共通フッター) の両方で使う。サイトの CSS に左右されないよう、見た目はこの中だけで完結させる。
+# サイトのページの書き方 (href がリリースのページ + data-dl="latest/download/名前" + data-q。拡張子は .dmg) も受け付ける。
+DLG_CSS = ('.gcdl{--b:#fff;--f:#1f2328;--m:#59636e;--l:#d1d9e0;--s:#f6f8fa;--g:#1f883d;--tk:#e4e7eb;--ck:rgba(0,0,0,.07);box-sizing:border-box;border:1px solid var(--l);border-radius:12px;'
+           'background:var(--b);color:var(--f);padding:20px 22px;width:min(420px,calc(100vw - 32px));max-width:none;box-shadow:0 8px 32px rgba(0,0,0,.25);'
+           'font:15px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","Hiragino Sans","Hiragino Kaku Gothic ProN",Meiryo,sans-serif;text-align:left;letter-spacing:normal}'
+           '.gcdl::backdrop{background:rgba(0,0,0,.45)}.gcdl[open]{animation:gcdl-in .45s cubic-bezier(.2,.8,.25,1)}.gcdl[open]::backdrop{animation:gcdl-bg .45s ease-out}@keyframes gcdl-in{from{opacity:0;transform:translateY(18px) scale(.96)}to{opacity:1;transform:none}}@keyframes gcdl-bg{from{opacity:0}to{opacity:1}}@media (prefers-reduced-motion:reduce){.gcdl[open],.gcdl[open]::backdrop{animation:none}}.gcdl *{box-sizing:border-box}'
+           '.gcdl h2{font-size:1.1rem;line-height:1.4;margin:0 0 8px;padding:0;border:0;color:inherit;font-weight:700;background:none}'
+           '.gcdl p{margin:0 0 12px;padding:0;color:inherit;font-size:inherit}'
+           '.gcdl-t{display:flex;align-items:center;gap:10px;margin:0 0 10px}.gcdl .gcdl-t h2{margin:0}.gcdl-i{flex:none;width:38px;height:38px;border-radius:50%;background:var(--g);color:#fff;display:flex;align-items:center;justify-content:center}'
+           '.gcdl .gcdl-f{display:flex;align-items:center;gap:12px;background:var(--s);border:1px solid var(--l);border-radius:8px;padding:12px 16px;margin:0 0 14px}.gcdl-f>svg{flex:none;color:var(--m)}.gcdl .gcdl-f p{margin:0;word-break:break-all;line-height:1.5}.gcdl-f b{display:block}.gcdl-f span{color:var(--m);font-size:.85rem}'
+           '.gcdl .gcdl-h{display:flex;gap:8px;align-items:flex-start;font-size:.85rem;color:var(--m);margin:0 0 6px}.gcdl-h svg{flex:none;color:var(--g);margin-top:1px}'
+           '.gcdl-a{position:absolute;left:0;width:0;top:0;bottom:0;overflow:hidden;display:flex;align-items:center;justify-content:center;gap:2px;color:var(--g);pointer-events:none;transition:opacity .2s}.gcdl-a svg{animation:gcdl-go 1.2s infinite;opacity:.2}.gcdl-a svg:nth-child(2){animation-delay:.2s}.gcdl-a svg:nth-child(3){animation-delay:.4s}@keyframes gcdl-go{0%,100%{opacity:.2}40%{opacity:1}}.gcdl-a.hide,.gcdl-s.near .gcdl-a{opacity:0}.gcdl-a.back{transform:scaleX(-1)}'
+           '.gcdl-ok svg{vertical-align:-2px;margin-right:3px}'
+           '.gcdl-e{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:4px;transition:transform .2s}.gcdl-e i{position:relative;display:block;width:12px;height:15px;border-radius:50%;background:#fff;border:1.5px solid var(--m);overflow:hidden;animation:gcdl-blink 4.5s infinite;transform-origin:50% 50%;transition:border-color .15s}.gcdl-e b{position:absolute;left:50%;top:50%;width:6px;height:7px;margin:-3.5px 0 0 -3px;border-radius:50%;background:#1f2328;transition:transform .08s linear}.gcdl-e b:after{content:"";position:absolute;left:1px;top:1px;width:2px;height:2px;border-radius:50%;background:#fff}@keyframes gcdl-blink{0%,92%,100%{transform:scaleY(1)}95%{transform:scaleY(.1)}}.gcdl-s.near .gcdl-e{transform:scale(1.15)}.gcdl-s.near .gcdl-e i{border-color:var(--g)}'
+           '.gcdl .gcdl-r{position:absolute;top:30px;left:4px;display:block;width:11px;height:6px;margin:0;border-radius:50%;background:#ff5c85;filter:blur(1px);opacity:var(--bl,0);pointer-events:none}.gcdl .gcdl-r.r{left:auto;right:4px}'
+           '.gcdl-s.near .gcdl-e{animation:gcdl-shy .5s ease-in-out infinite alternate}@keyframes gcdl-shy{from{transform:scale(1.15) rotate(-6deg)}to{transform:scale(1.15) rotate(6deg)}}@media (prefers-reduced-motion:reduce){.gcdl-s.near .gcdl-e{animation:none}}'
+           '.gcdl-s{position:relative;height:56px;margin-top:34px;border-radius:28px;border:1px solid var(--l);background-color:var(--tk);background-image:conic-gradient(var(--ck) 25%,transparent 0 50%,var(--ck) 0 75%,transparent 0);background-size:14px 14px;box-shadow:inset 0 2px 5px rgba(0,0,0,.18);user-select:none;-webkit-user-select:none;touch-action:none}'
+           '.gcdl-o{position:absolute;left:50%;top:50%;width:48px;height:48px;margin:-24px 0 0 -24px;border-radius:50%;border:2px dashed var(--m);background:var(--b);box-shadow:0 0 0 4px var(--b),inset 0 0 0 30px rgba(255,92,133,calc(var(--bl,0)*.16));transition:border-color .15s,background .15s}'
+           '.gcdl-s.near .gcdl-o{border-color:var(--g)}.gcdl-s.done .gcdl-o{border-style:solid;border-color:var(--g);background:rgba(31,136,61,.25)}'
+           '.gcdl-k{position:absolute;left:3px;top:3px;z-index:1;width:48px;height:48px;border-radius:50%;background:var(--b);border:1px solid var(--l);'
+           'box-shadow:0 1px 4px rgba(0,0,0,.25);display:flex;align-items:center;justify-content:center;cursor:grab;touch-action:none;font-size:22px;color:var(--g)}'
+           '.gcdl-ok{position:absolute;left:50%;bottom:100%;margin-bottom:6px;transform:translateX(-50%) scale(.6);opacity:0;pointer-events:none;background:var(--g);color:#fff;font:700 15px/1 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-style:normal;letter-spacing:.05em;padding:6px 12px;border-radius:12px;box-shadow:0 2px 6px rgba(0,0,0,.25);transition:opacity .15s,transform .15s;white-space:nowrap}.gcdl-ok:after{content:"";position:absolute;left:50%;top:100%;margin-left:-5px;border:5px solid transparent;border-top-color:var(--g)}.gcdl-s.near .gcdl-ok,.gcdl-s.done .gcdl-ok{opacity:1;transform:translateX(-50%) scale(1)}.gcdl-s.near .gcdl-k{border-color:var(--g);box-shadow:0 0 0 3px rgba(31,136,61,.35)}'
+           '.gcdl-k:active{cursor:grabbing}.gcdl-k:focus-visible{outline:2px solid #0969da;outline-offset:2px}'
+           '.gcdl-k img{width:30px;height:30px;border-radius:6px;pointer-events:none;margin:0;padding:0;border:0;max-width:none}'
+           '.gcdl .gcdl-b{display:flex;justify-content:flex-end;margin:14px 0 0}'
+           '.gcdl-c{font:inherit;font-size:.9rem;border:1px solid var(--l);background:var(--s);color:var(--f);border-radius:6px;padding:5px 14px;cursor:pointer;margin:0}')
+DLG_DARK = '@media (prefers-color-scheme:dark){.gcdl{--b:#151b23;--f:#e6edf3;--m:#9198a1;--l:#3d444d;--s:#0d1117;--g:#2ea043;--tk:#0a0d12;--ck:rgba(255,255,255,.06)}}'
+DLG_JS = r"""(function(){if(window.gcdl)return;window.gcdl=1;var dg,url,kn,tr,x=0,sx=0,drag=false,T=0,ok=false;
+function mx(){return tr.clientWidth-kn.offsetWidth-6}
+function put(v,an){x=Math.max(0,Math.min(v,mx()));kn.style.transition=an?'transform .2s':'none';kn.style.transform='translateX('+x+'px)';
+T=(tr.clientWidth-kn.offsetWidth)/2-3;tr.classList.toggle('near',Math.abs(x-T)<=10);tr.classList.toggle('moved',x>8);var d=x-T,px=Math.max(-3.5,Math.min(3.5,d/20)),py=Math.abs(d)<10?0:1,c=T>0?Math.max(0,1-Math.abs(d)/T):0;tr.style.setProperty('--bl',(c*c).toFixed(2));if(Math.abs(d)<=10&&!ok){px=d<0?2.5:-2.5;py=2.5}dg.querySelectorAll('.gcdl-e b').forEach(function(b){b.style.transform='translate('+px+'px,'+py+'px)'});var w=tr.clientWidth,kw=kn.offsetWidth,ar=tr.querySelector('.gcdl-a'),l,r;if(x<T){l=3+x+kw+6;r=w/2-30}else{l=w/2+30;r=3+x-6}ar.style.left=l+'px';ar.style.width=Math.max(0,r-l)+'px';ar.classList.toggle('back',x>T);ar.classList.toggle('hide',r-l<34)}
+function end(){if(!ok&&Math.abs(x-T)<=10){ok=true;put(T,true);tr.classList.add('done');setTimeout(function(){dg.close('ok')},350)}else if(!ok)put(0,true)}
+var EN=/^en/i.test(document.documentElement.lang||''),L=EN?['Confirm download','The following file will be downloaded.','To protect against bots, drag the logo into the circle in the middle and let go when OK appears. The download will then start.','Drag the logo into the circle','Cancel','Download ',' ?']:['ダウンロードの確認','次のファイルをダウンロードします。','ボット対策のため、ロゴを真ん中の円にはめて (OK が出たら) 指をはなすと、ダウンロードが始まります。','ロゴを真ん中の円へ','キャンセル','',' をダウンロードしますか?'];
+function ic(d,z){return '<svg viewBox="0 0 16 16" width="'+z+'" height="'+z+'" fill="currentColor" aria-hidden="true"><path d="'+d+'"/></svg>'}
+var P_DL='M2.75 14A1.75 1.75 0 0 1 1 12.25v-2.5a.75.75 0 0 1 1.5 0v2.5c0 .138.112.25.25.25h10.5a.25.25 0 0 0 .25-.25v-2.5a.75.75 0 0 1 1.5 0v2.5A1.75 1.75 0 0 1 13.25 14ZM7.25 7.689V2a.75.75 0 0 1 1.5 0v5.689l1.97-1.969a.749.749 0 1 1 1.06 1.06l-3.25 3.25a.749.749 0 0 1-1.06 0L4.22 6.78a.749.749 0 1 1 1.06-1.06l1.97 1.969Z',
+P_FILE='M2 1.75C2 .784 2.784 0 3.75 0h6.586c.464 0 .909.184 1.237.513l2.914 2.914c.329.328.513.773.513 1.237v9.586A1.75 1.75 0 0 1 13.25 16h-9.5A1.75 1.75 0 0 1 2 14.25Zm1.75-.25a.25.25 0 0 0-.25.25v12.5c0 .138.112.25.25.25h9.5a.25.25 0 0 0 .25-.25V6h-2.75A1.75 1.75 0 0 1 9 4.25V1.5Zm6.75.062V4.25c0 .138.112.25.25.25h2.688l-.011-.013-2.914-2.914-.013-.011Z',
+P_SH='M8.533.133a1.75 1.75 0 0 0-1.066 0l-5.25 1.68A1.75 1.75 0 0 0 1 3.48V7c0 1.566.32 3.182 1.303 4.682.983 1.498 2.585 2.813 5.032 3.855a1.697 1.697 0 0 0 1.33 0c2.447-1.042 4.049-2.357 5.032-3.855C14.68 10.182 15 8.566 15 7V3.48a1.755 1.755 0 0 0-1.217-1.667Zm-.61 1.429a.25.25 0 0 1 .153 0l5.25 1.68a.25.25 0 0 1 .174.238V7c0 1.358-.275 2.666-1.057 3.86-.784 1.194-2.121 2.34-4.366 3.297a.196.196 0 0 1-.154 0c-2.245-.956-3.582-2.103-4.366-3.297C2.775 9.666 2.5 8.358 2.5 7V3.48a.251.251 0 0 1 .174-.237l5.25-1.68ZM11.28 6.28l-3.5 3.5a.75.75 0 0 1-1.06 0l-1.5-1.5a.749.749 0 0 1 1.06-1.06l.97.97 2.97-2.97a.751.751 0 0 1 1.06 1.06Z',
+P_OK='M13.78 4.22a.75.75 0 0 1 0 1.06l-7.25 7.25a.75.75 0 0 1-1.06 0L2.22 9.28a.751.751 0 0 1 .018-1.042.751.751 0 0 1 1.042-.018L6 10.94l6.72-6.72a.75.75 0 0 1 1.06 0Z',
+P_GO='M6.22 3.22a.75.75 0 0 1 1.06 0l4.25 4.25a.75.75 0 0 1 0 1.06l-4.25 4.25a.751.751 0 0 1-1.042-.018.751.751 0 0 1-.018-1.042L9.94 8 6.22 4.28a.75.75 0 0 1 0-1.06Z';
+function mk(){dg=document.createElement('dialog');dg.className='gcdl';
+dg.innerHTML='<form method="dialog"><div class="gcdl-t"><span class="gcdl-i">'+ic(P_DL,22)+'</span><h2>'+L[0]+'</h2></div><p>'+L[1]+'</p>'
++'<div class="gcdl-f">'+ic(P_FILE,28)+'<p><b></b><span></span></p></div><p class="gcdl-h">'+ic(P_SH,18)+'<span>'+L[2]+'</span></p>'
++'<div class="gcdl-s"><span class="gcdl-a">'+ic(P_GO,16)+ic(P_GO,16)+ic(P_GO,16)+'</span><span class="gcdl-o"><span class="gcdl-e"><i><b></b></i><i><b></b></i><em class="gcdl-r"></em><em class="gcdl-r r"></em></span></span><span class="gcdl-k" tabindex="0" role="slider" aria-label="'+L[3]+'"><i class="gcdl-ok">'+ic(P_OK,14)+'OK</i></span></div>'
++'<p class="gcdl-b"><button class="gcdl-c" value="no">'+L[4]+'</button></p></form>';
+document.body.appendChild(dg);tr=dg.querySelector('.gcdl-s');kn=dg.querySelector('.gcdl-k');
+if(ICON){var im=document.createElement('img');im.src=ICON;im.alt='';im.draggable=false;kn.appendChild(im)}else kn.appendChild(document.createTextNode('↓'));
+kn.addEventListener('pointerdown',function(e){if(!e.isTrusted||ok)return;drag=true;sx=e.clientX-x;kn.setPointerCapture(e.pointerId);e.preventDefault()});
+kn.addEventListener('pointermove',function(e){if(drag&&e.isTrusted)put(e.clientX-sx)});
+kn.addEventListener('pointerup',function(){if(!drag)return;drag=false;end()});
+kn.addEventListener('pointercancel',function(){drag=false;put(0,true)});
+kn.addEventListener('keydown',function(e){if(!e.isTrusted||ok)return;var st=T/4;
+if(e.key==='ArrowRight'){e.preventDefault();put(x+st,true)}else if(e.key==='ArrowLeft'){e.preventDefault();put(x-st,true)}
+else if(e.key==='Enter'||e.key===' '){e.preventDefault();end()}});
+dg.addEventListener('close',function(){if(dg.returnValue==='ok')location.href=url});
+dg.addEventListener('click',function(e){if(e.target===dg)dg.close('no')})}
+window.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('a[data-dl]');if(!a)return;
+e.preventDefault();e.stopPropagation();var y=a.getAttribute('data-x'),d=a.getAttribute('data-dl'),nm=a.getAttribute('data-name'),sz=a.getAttribute('data-size');
+if(y!==null)url=d+(y?'.'+y:'');else url=a.href+d+'.d'+'mg'+(a.getAttribute('data-q')||'');
+if(!nm)nm=decodeURIComponent(url.split('?')[0].split('/').pop());
+if(!window.HTMLDialogElement){if(confirm(L[5]+nm+L[6]))location.href=url;return}
+if(!dg)mk();dg.querySelector('.gcdl-f b').textContent=nm;var se=dg.querySelector('.gcdl-f p span');se.textContent=sz||'';
+if(!sz&&window.fetch)fetch(url,{method:'HEAD'}).then(function(r){var n=+r.headers.get('content-length');if(r.ok&&n)se.textContent=(n/1048576).toFixed(1)+' MB'}).catch(function(){});
+ok=false;dg.returnValue='';tr.classList.remove('done','near','moved');dg.showModal();put(0);kn.focus()},true)})()"""
+
+
+def dl_ui(icon, dark=True):
+    """ダウンロードの確認の画面 (CSS と JS)。data-dl のリンクがあるページに付ける"""
+    return f'<style>{DLG_CSS}{DLG_DARK if dark else ""}</style><script>var ICON={json.dumps(icon or "")};{DLG_JS}</script>'
+
+
 ICON_DL = SVG.format(c='', d='M2.75 14A1.75 1.75 0 0 1 1 12.25v-2.5a.75.75 0 0 1 1.5 0v2.5c0 .138.112.25.25.25h10.5a.25.25 0 0 0 .25-.25v-2.5a.75.75 0 0 1 1.5 0v2.5A1.75 1.75 0 0 1 13.25 14ZM7.25 7.689V2a.75.75 0 0 1 1.5 0v5.689l1.97-1.969a.749.749 0 1 1 1.06 1.06l-3.25 3.25a.749.749 0 0 1-1.06 0L4.22 6.78a.749.749 0 1 1 1.06-1.06l1.97 1.969Z')
 
 
@@ -263,8 +451,8 @@ class Project:
 
     @property
     def issues_url(self):
-        v = self.cfg.get('issues') or ''
-        return self.url + 'issues/' if v == 'page' else v
+        # 外の URL (X など) のときも、いきなり飛ばさずに Issues のページ (一言添えて、そこからリンク) を出す (持ち主の指示)
+        return self.url + 'issues/' if self.cfg.get('issues') else ''
 
     @property
     def zip_name(self):
@@ -288,15 +476,64 @@ class Project:
         if self.has_site:
             tabs += f'<a href="{self.url}">Website</a>'
         owner = f'<a href="/">{esc(c["owner"])}</a><span class="sep">/</span>' if shown_owner(c) else ''
+        body = self.hide_downloads(body)
+        if tab != 'issues':
+            body = self.retarget_issues(body)
         return redact(f'''<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{esc(title)} · GitCodes</title><link rel="stylesheet" href="{css_href()}">{f'<link rel="icon" href="{icon}">' if icon else ''}</head><body>
+<title>{esc(title)} · GitCodes</title><link rel="stylesheet" href="{css_href()}"><link rel="icon" href="{icon or GC_ICON}"></head><body>
 {topbar(project=self.name)}
 <header class="top"><div class="wrap">
 <div class="repo">{f'<img src="{icon}" alt="">' if icon else ''}{owner}<a href="{self.src}"><b>{esc(c["repo"])}</b></a><span class="badge">Public</span></div>
 {f'<p class="desc">{esc(c["description"])}</p>' if c['description'] else ''}
 <nav class="tabs">{tabs}</nav>
 </div></header><main><div class="wrap">{body}</div></main>
-<footer class="gcfoot"><div class="wrap">{PAGE_FOOT}</div></footer>{REL_JS if '<time ' in body else ''}</body></html>''')
+<footer class="gcfoot"><div class="wrap">{PAGE_FOOT}</div></footer>{REL_JS if '<time ' in body else ''}{dl_ui(self.icon) if ' data-dl=' in body else ''}</body></html>''')
+
+    def retarget_issues(self, s):
+        """Issues の送り先 (X など) へいきなり飛ぶリンクを、一言添えた Issues のページ (/<name>/issues/) へ向ける (持ち主の指示)。
+        リンクの文字が送り先そのもの (X・@名前) を言っているもの (例: 「X (@satorunet)」「Feedback on X」) はそのまま"""
+        v = self.cfg.get('issues') or ''
+        to = SITE.get('issues', '') if v == 'page' else v
+        if not v or not to:
+            return s
+        page = self.url + 'issues/'
+        handle = to.rstrip('/').rsplit('/', 1)[-1] if re.match(r'https?://(?:www\.)?(?:x|twitter)\.com/', to) else ''
+        alts = {to, to.rstrip('/'), to.rstrip('/') + '/'}
+
+        def rep(m):
+            pre, href, post, inner = m.group(1), m.group(2), m.group(3), m.group(4)
+            if html.unescape(href) not in alts:
+                return m.group(0)
+            text = re.sub(r'<[^>]+>', '', inner)
+            if re.search(r'@|\bX\b|Twitter|https?://', text) or (handle and handle.lower() in text.lower()):   # 送り先そのもの・名前を出しているリンク
+                return m.group(0)
+            strip = lambda a: re.sub(r'\s(target|rel)="[^"]*"', '', a)
+            return f'<a{strip(pre)}href="{page}"{strip(post)}>{inner}</a>'
+        return re.sub(r'<a(\s[^>]*?)href="([^"]*)"([^>]*)>(.*?)</a>', rep, s, flags=re.S)
+
+    def hide_downloads(self, body):
+        """配布ファイルとソースの ZIP への直リンク (href=".../releases/(latest/)download/..."・".../source/<repo>-<branch>.zip") を、リリースのページへのリンク + data-dl に置き換える"""
+        def rep(m):
+            latest, path = m.group(1), m.group(2)
+            stem, dot, ext = path.rpartition('.')
+            if not dot or '/' in ext:
+                stem, ext = path, ''
+            if latest:
+                to = f'{self.url}releases/'
+            else:
+                to = f'{self.url}releases/tag/{path.split("/")[0]}/'
+            f = os.path.join(self.root, 'releases', (latest or '') + 'download', *[unquote(x) for x in path.split('/')])
+            size = f' data-size="{size_mb(os.path.getsize(f))}"' if os.path.isfile(f) else ''
+            return (f'href="{to}" data-dl="{self.url}releases/{latest or ""}download/{stem}" data-x="{ext}"'
+                    f' data-name="{esc(unquote(path.split("/")[-1]))}"{size}')
+        pre = '(?:' + re.escape(SITE_URL.rstrip('/')) + ')?' + re.escape(self.url)
+        body = re.sub(r'href="' + pre + r'releases/(latest/)?download/([^"]+)"', rep, body)
+        # ソースの ZIP も同じ (href はソースのページ)
+        z = q(self.zip_name)
+        zf = getattr(self, 'zsize', None) or (os.path.getsize(os.path.join(self.root, 'source', self.zip_name)) if os.path.isfile(os.path.join(self.root, 'source', self.zip_name)) else 0)
+        zs = f' data-size="{size_mb(zf)}"' if zf else ''
+        return re.sub(r'href="' + pre + r'source/' + re.escape(z) + '"',
+                      lambda m: f'href="{self.src}" data-dl="{self.src}{z[:-4]}" data-x="zip" data-name="{esc(self.zip_name)}"{zs}', body)
 
     def branch_btn(self):
         return f'<span class="btn">{ICON_BRANCH}{esc(self.branch)}</span>'
@@ -393,10 +630,23 @@ class Project:
             p = re.sub(r'!\[([^\]]*)\]\(([^)\s]+)\)', lambda m: f'<img src="{esc(self.fix_link(html.unescape(m.group(2)), here))}" alt="{m.group(1)}">', p)
             p = re.sub(r'\[([^\]]+)\]\(([^)\s]+)\)', lambda m: f'<a href="{esc(self.fix_link(html.unescape(m.group(2)), here))}">{m.group(1)}</a>', p)
             p = re.sub(r'\*\*(.+?)\*\*', r'<strong>\1</strong>', p)
-            p = re.sub(r'(?<!["=>])(https?://[^\s<*]+[^\s<*.,、。)])', lambda m: f'<a href="{esc(self.fix_link(html.unescape(m.group(1)), here))}">{m.group(1)}</a>', p)
+            p = re.sub(r'(?<!["=>])https?://(?:(?!&(?:lt|gt|quot|#x27);)[A-Za-z0-9\-._~:/?#\[\]@!$&()+,;=%])+', lambda m: self.autolink(m.group(0), here), p)
             parts[i] = p
         s = ''.join(parts)
         return re.sub(r'\x02(\d+)\x03', lambda m: '<code>' + esc(codes[int(m.group(1))]) + '</code>', s)
+
+    def autolink(self, u, here):
+        """むき出しの URL をリンクにする (u は esc 済み)。URL は ASCII の文字だけで、< > " ' の手前で止まる
+        (すぐ後ろに日本語が続いても巻き込まない)。最後の句読点と、対応する ( の無い ) はリンクの後ろに戻す"""
+        tail = ''
+        while True:
+            if u[-1] in '.,:;!?' and not u.endswith('&amp;'):
+                u, tail = u[:-1], u[-1] + tail
+            elif u.endswith(')') and u.count(')') > u.count('('):
+                u, tail = u[:-1], ')' + tail
+            else:
+                break
+        return f'<a href="{esc(self.fix_link(html.unescape(u), here))}">{u}</a>{tail}'
 
     def markdown(self, text, here):
         out, lines, i = [], text.replace('\r\n', '\n').split('\n'), 0
@@ -542,7 +792,7 @@ class Project:
         c, g = self.cfg, self.git
         repo = c['repo']
         subprocess.run(['git', '--git-dir', g.dir, 'archive', '--format=zip', f'--prefix={repo}-{self.branch}/', '-o', os.path.join(out, self.zip_name), self.tree], check=True, env=ENV)
-        zsize = os.path.getsize(os.path.join(out, self.zip_name))
+        zsize = self.zsize = os.path.getsize(os.path.join(out, self.zip_name))
 
         for d in self.dirs:
             if d == '':
@@ -763,9 +1013,23 @@ class Project:
         write(os.path.join(rel, 'latest', 'index.html'), f'<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0;url={to}"><a href="{to}">{esc(title)} {esc(self.releases[0]["ver"])}</a>')
 
     def build_issues(self):
-        if self.cfg.get('issues') != 'page':
+        v = self.cfg.get('issues') or ''
+        if not v:
             return
-        text = self.cfg.get('issues_html') or '<p>不具合の報告やご要望は、X (<a href="https://x.com/satorunet">@satorunet</a>) へお送りください。</p>'
+        to = SITE.get('issues', '') if v == 'page' else v   # 送り先 (page のときはサイトの既定)
+        text = self.cfg.get('issues_html') or ''
+        if not text and to:
+            m = re.match(r'https?://(?:www\.)?(?:x|twitter)\.com/([A-Za-z0-9_]+)/?$', to)
+            who = f'X (<a href="{esc(to)}">@{esc(m.group(1))}</a>)' if m else f'<a href="{esc(to)}">{esc(to)}</a>'
+            btn = f'X で @{esc(m.group(1))} を開く' if m else '送り先のページを開く'
+            mail = SITE.get('issues_mail', '')   # 「または メール」(site.toml。コードには書かない)
+            ml = f'<a href="mailto:{esc(mail)}">{esc(mail)}</a>' if mail else ''
+            text = (f'<p>ご意見・不具合の報告・要望は、{who}' + (f' または メール ({ml})' if ml else '') + ' へお送りください。お気軽にどうぞ。</p>'
+                    f'<p><a class="btn" href="{esc(to)}" target="_blank" rel="noopener">{btn}</a>'
+                    + (f' <a class="btn" href="mailto:{esc(mail)}">メールを送る</a>' if ml else '') + '</p>'
+                    f'<hr><p>Feedback, bug reports and requests are welcome on {who}' + (f' or by email ({ml})' if ml else '') + '.</p>')
+        if not text:
+            return
         body = f'<div class="box"><div class="boxhead"><b class="hl">Issues (不具合の報告・要望)</b></div><div class="readme">{text}</div></div>'
         write(os.path.join(self.root, 'issues', 'index.html'), self.page(f'Issues · {self.cfg["repo"]}', body, tab='issues'))
 
@@ -826,11 +1090,21 @@ def relabel(path):
         subprocess.run(['chcon', '-R', '-t', 'httpd_sys_content_t', path], capture_output=True)
 
 
+# GitCodes の 絵 (一番上の ページと、アイコンの ない プロジェクトの ページ・API の ページの favicon)
+GC_ICON = 'data:image/svg+xml,' + quote('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#1f2328"/><path d="M19.5 10.5 25 16l-5.5 5.5M12.5 10.5 7 16l5.5 5.5" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>')
+
+
 def publish_css():
     dst = os.path.join(WEBROOT, 'gitcodes.css')
     shutil.copyfile(CSS_FILE, dst + '.new')
     os.replace(dst + '.new', dst)
     relabel(dst)
+    ico = os.path.join(HOME, 'favicon.ico')
+    if os.path.exists(ico):
+        d2 = os.path.join(WEBROOT, 'favicon.ico')
+        shutil.copyfile(ico, d2 + '.new')
+        os.replace(d2 + '.new', d2)
+        relabel(d2)
 
 
 def projects():
@@ -938,6 +1212,30 @@ def site_footer(ps, lang='ja', dark=True):
             f'<div class="gcf-w gcf-bottom"><span>© {time.strftime("%Y")} {foot_owner()}</span><span>{lic}</span></div></div>')
 
 
+def retarget_site_issues(ps):
+    """プロジェクトのサイト (index.html・docs/ など。source/ releases/ issues/ 以外の .html) の中の、Issues の送り先へいきなり飛ぶリンクを、
+    Issues のページへ向ける (Project.retarget_issues と同じ決まり)。サイトはプロジェクトが置くものなので、置き直されるたびに build / portal で直す"""
+    for p in ps:
+        if not p.issues_url:
+            continue
+        for d, dirs, files in os.walk(p.root):
+            if d == p.root:
+                dirs[:] = [x for x in dirs if x not in ('source', 'releases', 'issues', '.source.new', '.source.old')]
+            for fn in files:
+                if not fn.endswith(('.html', '.htm')):
+                    continue
+                f = os.path.join(d, fn)
+                with open(f, encoding='utf-8', errors='surrogateescape', newline='') as fp:
+                    s = fp.read()
+                if AUTO in s[:400]:
+                    continue
+                n = p.retarget_issues(s)
+                if n != s:
+                    with open(f, 'w', encoding='utf-8', errors='surrogateescape', newline='') as fp:
+                        fp.write(n)
+                    relabel(f)
+
+
 def inject_footers(ps):
     """各プロジェクトのサイトのページ (index.html と en/index.html) に、共通のフッターを入れる。
     目印 (<!-- gitcodes:footer --> … <!-- /gitcodes:footer -->) のあいだを差し替える。目印が無ければ </body> の前に足す"""
@@ -951,7 +1249,10 @@ def inject_footers(ps):
             if AUTO in s[:400] or '</body>' not in s:
                 continue
             lang = 'en' if re.search(r'<html[^>]*\blang="en', s[:600]) else 'ja'
-            block = FOOT_BEGIN + site_footer(ps, lang, dark=bool(p.cfg.get('site_dark'))) + FOOT_END
+            dark = bool(p.cfg.get('site_dark'))
+            body = s.replace(s[s.index(FOOT_BEGIN):s.index(FOOT_END)], '') if FOOT_BEGIN in s and FOOT_END in s else s
+            dl = dl_ui(p.icon, dark) if ' data-dl=' in body else ''   # サイトのダウンロードのボタンにも確認の画面
+            block = FOOT_BEGIN + site_footer(ps, lang, dark=dark) + dl + FOOT_END
             if FOOT_BEGIN in s and FOOT_END in s:
                 n = s[:s.index(FOOT_BEGIN)] + block + s[s.index(FOOT_END) + len(FOOT_END):]
             else:
@@ -1157,9 +1458,10 @@ def build_portal():
                    for _, p, x in feed[:20])
     with open(os.path.join(HOME, 'portal.html'), encoding='utf-8') as f:
         tpl = f.read()
-    icon = 'data:image/svg+xml,' + quote('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#1f2328"/><path d="M19.5 10.5 25 16l-5.5 5.5M12.5 10.5 7 16l5.5 5.5" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>')
+    icon = GC_ICON
     write(os.path.join(WEBROOT, 'index.html'), redact(tpl.replace('{{projects}}', body).replace('{{sort}}', '人気順' if pop else '標準').replace('{{side}}', side).replace('{{feed}}', feed).replace('{{activity}}', activity_graph(per)).replace('{{script}}', REL_JS).replace('{{css}}', css_href()).replace('{{count}}', str(len(ps))).replace('{{footer}}', site_footer(ps)).replace('{{favicon}}', icon)))
     inject_footers(ps)
+    retarget_site_issues(ps)
     publish_css()
     relabel(os.path.join(WEBROOT, 'index.html'))
 
@@ -1167,7 +1469,7 @@ def build_portal():
 HOOK = '#!/bin/sh\n# GitCodes: push されたらページを作り直す\nexec {exe} hook\n'
 
 
-RESERVED = ('api', 'gitcodes.css', 'index.html', 'CLAUDE.md', 'AGENTS.md')
+RESERVED = ('api', 'gitcodes.css', 'favicon.ico', 'index.html', 'CLAUDE.md', 'AGENTS.md')
 
 
 def cmd_init(name, quiet=False):
@@ -1260,6 +1562,8 @@ def main():
     elif a == ['list']:
         for n in projects():
             print(n)
+    elif a == ['setup']:
+        setup()
     else:
         print(__doc__)
         sys.exit(2)
