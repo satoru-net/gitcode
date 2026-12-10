@@ -1,151 +1,157 @@
 # GitCodes
 
-`git push` されたリポジトリから、GitHub 風のページを **どのプロジェクトも同じ形で** 作る仕組み。
-できるのは静的な HTML だけなので、nginx などでそのまま配れる。動いている例: https://git.satoru.net/
+English | [日本語](README.ja.md)
 
-- ファイルの一覧・README・ソースの表示・Raw・最近のコミット・ZIP・`git clone` (dumb HTTP)
-- リリースのページ (配布ファイルとリリースノートから作る)
-- 一番上のページ: リポジトリの一覧・最近のコミット・更新の頻度のグラフ・コードの検索
-- API: ssh を使わずに、ソース・リリース・サイトを受け付ける (既定では申請を断る。開けても公開は承認制)
-- 公開したくない文字列 (サーバーのアドレスなど) を、公開するものから自動で伏せる
-- Python の標準ライブラリと git だけで動く (ほかに入れるものは無い。確かめているのは Python 3.12)
+GitCodes builds GitHub-style pages from repositories you `git push` to it. **Every project gets pages in the same layout.**
+The output is plain static HTML, so nginx or any web server can serve it as is. Live example: https://git.satoru.net/
 
-**AI (Claude Code など) に作業させるときは、まず [`README-AI.md`](README-AI.md) を読ませてください** (入れ方・決まり・直し方を AI 向けにまとめてあります)。
-AI は、API を開くか・自分だけが使うか・申請を受け付けるか、といった外に向けた設定を、勝手に決めずに質問してきます (どれも既定は「開かない」)。
-AI にはこう頼めば足ります: 「https://git.satoru.net/gitcodes/source/raw/README-AI.md を読んでから、GitCodes を入れてください」
+- File browser, README, source view, Raw, recent commits, ZIP download, `git clone` (dumb HTTP)
+- Release pages, built from your download files and release notes
+- Top page: list of repositories, recent commits, an activity graph and code search
+- API: accepts source, releases and site files without ssh. Requests are refused by default. If you open them, nothing is published until you approve it.
+- Strings you don't want to publish (such as your server's address) are masked automatically in everything published
+- Runs on the Python standard library and git only. Nothing else to install. Tested with Python 3.12.
 
-見た目 (CSS・アイコン・枠) はここ 1 か所にあり、プロジェクト側はソースを push するだけ。
+**If you have an AI agent (such as Claude Code) do the work, have it read [`README-AI.md`](README-AI.md) first.** It covers installation, rules and how to make changes, written for AI agents (in Japanese).
+Settings that face the outside world are off by default: opening the API, keeping it to yourself, accepting requests. The AI asks you about each one instead of deciding on its own.
+This is all you need to tell the AI: "Read https://git.satoru.net/gitcodes/source/raw/README-AI.md, then install GitCodes."
 
-    gitcodes.py          本体 (ページを作る。コマンド gitcodes)
-    api.py               API (申請・承認つきの受け口)
-    README-AI.md         AI 向けの説明 (AI に作業させるときに読ませる)
-    gitcodes.css         全ページ共通の見た目
-    portal.html          一番上のページのひな形
-    site.example.toml    サイト全体の設定の例 (site.toml にコピーして使う)
-    examples/            nginx と systemd の設定の例
-    site/                GitCodes の紹介ページ (https://git.satoru.net/gitcodes/)
+The look of every page (CSS, icons, layout) lives in this one place. Projects only push their source.
 
-## 入れ方
+    gitcodes.py          the main program (builds the pages; the gitcodes command)
+    api.py               the API (an entry point with requests and approval)
+    README-AI.md         guide for AI agents (give it to the AI before it starts)
+    gitcodes.css         styles shared by every page
+    portal.html          template for the top page
+    site.example.toml    example site settings (copy to site.toml)
+    examples/            example nginx and systemd configs
+    site/                the GitCodes introduction page (https://git.satoru.net/gitcodes/)
+
+## Installation
 
     git clone https://git.satoru.net/gitcodes/source/gitcodes.git /opt/gitcodes
     cd /opt/gitcodes
-    cp site.example.toml site.toml          # url・webroot・store などを書き換える
+    cp site.example.toml site.toml          # edit url, webroot, store, etc.
     ln -s /opt/gitcodes/gitcodes.py /usr/local/bin/gitcodes
-    gitcodes init <name>                    # プロジェクトを作る (push 先とフック、公開フォルダ)
+    gitcodes init <name>                    # create a project (push target, hook and public folder)
 
-Web サーバーは `examples/nginx.conf` を元にする。ここまでで開くのは、静的なページと `git clone` だけ。
+Base your web server config on `examples/nginx.conf`. At this point, only the static pages and `git clone` are open.
 
-### 外からの受け口は、どれも既定でオフ
+### Every external entry point is off by default
 
-入れただけでは、外からの申請やファイルは一切受け付けない。使うものだけ、自分で順にオンにする。
+A fresh install accepts no requests and no files from outside. Turn on only what you use, one step at a time.
 
-| 何を | 既定 | オンにするには |
+| What | Default | To turn it on |
 |---|---|---|
-| API (トークンを持つ人が送れる・コードの検索) | オフ | `site.toml` に `api = true`、`examples/nginx.conf` の `/api/` の部分の `#` を外す、`examples/gitcodes-api.service` を systemd に入れる |
-| 申請の受け付け (だれでも申請を送れる) | オフ | さらに `site.toml` に `requests = "open"` (公開されるのは `gitcodes approve` したものだけ。承認待ちは全部で 30 件、同じ接続元から 3 件まで) |
-| 自動承認 | オフ | `site.toml` の `auto_approve` に、持ち主だけが使う固定のアドレスを書く (おすすめしない) |
+| API (token holders can send files; code search) | Off | Set `api = true` in `site.toml`, uncomment the `/api/` part of `examples/nginx.conf`, and install `examples/gitcodes-api.service` in systemd |
+| Accepting requests (anyone can send a request) | Off | Also set `requests = "open"` in `site.toml`. Only what you `gitcodes approve` is published. At most 30 pending requests in total, 3 per source address. |
+| Auto-approval | Off | List fixed addresses that only the owner uses in `auto_approve` in `site.toml` (not recommended) |
 
-API をオンにして申請はオフのまま、という使い方がおすすめ (自分だけが使う)。そのときは `gitcodes token <name>` でトークンを出す。
-設定を変えたら `systemctl restart gitcodes-api`。安全面の注意は `README-AI.md` の「安全のために」にまとめてある。
-以下の説明では、置き場所を `/opt/gitcodes`、push 先を `/srv/git/<name>.git`、公開フォルダを `<webroot>/<name>/`、サイトを `git.satoru.net` として書いている。
+The recommended setup is API on, requests off, so only you use it. Issue a token with `gitcodes token <name>`.
+After changing settings, run `systemctl restart gitcodes-api`. Security notes are in the "安全のために" (For safety) section of `README-AI.md`.
+The rest of this document assumes the install path `/opt/gitcodes`, push targets at `/srv/git/<name>.git`, public folders at `<webroot>/<name>/`, and the site `git.satoru.net`.
 
-フッターの文言は、だれのサイトでも通じる既定の文面になっている。運営者の名前や自分のサイトの言葉は、`site.toml` の `[footer]` に書く。
-フッターのプロジェクトの欄には、全部ではなく、人気順 (過去 30 日の PV。`access_log` が無ければコミットの多い順) に 5 件だけが出る (残りは「すべてのプロジェクト」のリンク。件数は `[footer]` の `projects`、必ず出したいプロジェクトには設定 `featured = true`)。
-いまのところ、API の説明の文面 (`api.py` の `HELP`) などには git.satoru.net 向けの言葉 (運営者の名前など) がそのまま入っているので、API を使うときは書き換える。
+The footer text is a generic default that fits any site. Put the operator's name and your own wording in the `[footer]` section of `site.toml`.
+The footer's project column shows only the 5 most popular projects (page views over the last 30 days; by commit count if there is no `access_log`). The rest are behind an "all projects" link. Change the count with `projects` in `[footer]`, and set `featured = true` on any project that must always appear.
+For now, some text, such as the API help text (`HELP` in `api.py`), still contains wording specific to git.satoru.net, like the operator's name. Edit it if you use the API.
 
-## コマンド
+## Commands
 
-    gitcodes init <name>     プロジェクトを作る
-    gitcodes build <name>    ページを作り直す (push すると自動で走る)
-    gitcodes build-all       全プロジェクトを作り直す (見た目を変えたあと)
-    gitcodes portal          一番上のページだけ作り直す
-    gitcodes popular         アクセスログからプロジェクトごとの PV を数え直す (--all で残っているログ全部。site.toml の access_log。1 時間ごとに自動実行する)
-    gitcodes list            プロジェクトの一覧
-    gitcodes requests [--all] / approve <id> / deny <id> / revoke <id> / token <name>    API の申請と承認
+    gitcodes init <name>     create a project
+    gitcodes build <name>    rebuild its pages (runs automatically on push)
+    gitcodes build-all       rebuild every project (after changing the look)
+    gitcodes portal          rebuild only the top page
+    gitcodes popular         recount page views per project from the access log (--all for every log still there; access_log in site.toml; runs hourly)
+    gitcodes list            list projects
+    gitcodes requests [--all] / approve <id> / deny <id> / revoke <id> / token <name>    API requests and approval
 
-## プロジェクトを公開する (API)
+## Publishing a project (API)
 
-ふつうは API を使う (ssh もサーバーのアドレスもいらない)。使い方: `curl https://git.satoru.net/api/`
+Normally you use the API. No ssh or server address needed. Usage: `curl https://git.satoru.net/api/`
 
-    0. (サーバーの設定) 既定では申請を受け付けない。受け付けるなら site.toml に requests = "open"。
-       閉じたまま使うなら、管理者が gitcodes token <name> でトークンを出して渡す (下の 3 から)
-    1. 申請        curl -X POST https://git.satoru.net/api/requests -d '{"project":"<name>","note":"…"}'   → id と token
-    2. 承認        (持ち主がサーバーで) gitcodes requests → gitcodes approve <id>
-    3. 送る        GITCODES_TOKEN=… ./gitcodes-push <name>        (curl https://git.satoru.net/api/client で取れる)
+    0. (server setting) Requests are refused by default. To accept them, set requests = "open" in site.toml.
+       To keep them closed, the admin issues a token with gitcodes token <name> and hands it over (start at 3)
+    1. Request     curl -X POST https://git.satoru.net/api/requests -d '{"project":"<name>","note":"…"}'   → id and token
+    2. Approve     (the owner, on the server) gitcodes requests → gitcodes approve <id>
+    3. Send        GITCODES_TOKEN=… ./gitcodes-push <name>        (get it with curl https://git.satoru.net/api/client)
 
-承認まわり: `gitcodes requests [--all]`・`approve <id>`・`deny <id>`・`revoke <id>`・`token <name>`。
-API の本体は `api.py` (`systemctl status gitcodes-api`、ログは `journalctl -u gitcodes-api`)。
+Approval commands: `gitcodes requests [--all]`, `approve <id>`, `deny <id>`, `revoke <id>`, `token <name>`.
+The API itself is `api.py` (`systemctl status gitcodes-api`; logs with `journalctl -u gitcodes-api`).
 
-## 新しいプロジェクトを足す (ssh で入れる人の別の方法)
+## Adding a new project (alternative for people with ssh access)
 
-`gitcodes` は ssh の別名 (手元の `~/.ssh/config` に `Host gitcodes` / `HostName <サーバーのアドレス>` / `User root`)。
-サーバーのアドレスは、文書やリポジトリの中に書かない (書いても、公開するときに `site.toml` の `[redact]` で伏せられる)。
+`gitcodes` is an ssh alias. Your local `~/.ssh/config` has `Host gitcodes`, `HostName <server address>` and `User root`.
+Don't write the server's address in documents or repositories. If you do, it is masked on publish by `[redact]` in `site.toml`.
 
-    ssh gitcodes gitcodes init <name>          # 最初の 1 回だけ (<name> が URL になる)
+    ssh gitcodes gitcodes init <name>          # once only (<name> becomes the URL)
     git remote add gitcodes gitcodes:/srv/git/<name>.git
-    git push gitcodes main                             # 以後は push するだけ (タグも: git push gitcodes --tags)
+    git push gitcodes main                             # after that, just push (tags too: git push gitcodes --tags)
 
-push すると次ができる (一番上のページの一覧にも載る):
+A push creates the following, and the project is listed on the top page:
 
-    /<name>/source/             ファイル一覧・README・About・Clone
-    /<name>/source/tree|blob|raw/…   フォルダ・ファイル・ファイルそのもの
-    /<name>/source/commits.html 最近のコミット (名前と件名だけ。メールアドレスは出さない)
-    /<name>/source/<repo>-<branch>.zip   ソース一式
-    /<name>/source/<repo>.git   git clone 用
-    /<name>/releases/           リリース (下を参照)
+    /<name>/source/             file list, README, About, Clone
+    /<name>/source/tree|blob|raw/…   folders, files and raw files
+    /<name>/source/commits.html recent commits (name and subject only; email addresses are never shown)
+    /<name>/source/<repo>-<branch>.zip   the full source
+    /<name>/source/<repo>.git   for git clone
+    /<name>/releases/           releases (see below)
 
-## 設定 (どれも省略できる)
+## Settings (all optional)
 
-リポジトリの一番上に `.gitcodes.toml` を置く。同じ項目をサーバーの `projects/<name>.toml` に書くと、そちらが優先。
+Put a `.gitcodes.toml` at the top of the repository. The same keys in `projects/<name>.toml` on the server take precedence.
 
-    title = "My App"                 # 表示する名前
-    summary = "ひとことの説明"        # 一覧のカードと About
-    description = "ヘッダーに出す説明"
+    title = "My App"                 # display name
+    summary = "One-line summary"     # list cards and About
+    description = "Description shown in the header"
     license = "MIT License"
-    group = "Win名作復興シリーズ"     # 一覧での見出し
-    order = 30                       # 一覧での並び順 (小さいほど先)
-    repo = "my-app"                  # リポジトリの名前 (既定は <name>)。clone の URL と ZIP の名前になる
-    owner = "satorunet"            # サイトの持ち主 (site.toml の owner) と違うときだけ、名前の前に「持ち主 / 」と出る
-    branch = "main"                  # 公開するブランチ (既定は push されたもの)
-    clone = "mirror"                 # "snapshot" にすると、clone 用は履歴なしの 1 コミット (履歴を出したくないとき)
-    github = "owner/repo"            # README の中の GitHub へのリンクを、このサイトの中に向ける
-    issues = "https://x.com/satorunet"   # "page" にすると /<name>/issues/ を作る (issues_html に本文)
-    docs = "docs/ja/"                # About に出すドキュメントへのリンク (サイトのフォルダからの相対)
+    group = "Classic Windows apps revived"   # heading in the list
+    order = 30                       # sort order in the list (smaller comes first)
+    repo = "my-app"                  # repository name (default <name>); used for the clone URL and ZIP name
+    owner = "satorunet"            # shows "owner / " before the name only when it differs from the site owner (owner in site.toml)
+    branch = "main"                  # branch to publish (default: the one pushed)
+    clone = "mirror"                 # "snapshot" makes the clone a single commit with no history (to hide history)
+    github = "owner/repo"            # points GitHub links in the README to this site instead
+    issues = "https://x.com/satorunet"   # "page" builds /<name>/issues/ (body in issues_html)
+    docs = "docs/ja/"                # documentation link shown in About (relative to the site folder)
     download = "releases/latest/download/MyApp.dmg"
-    notice = "トップに出すお知らせ (HTML)"
+    notice = "Notice shown on the top page (HTML)"
 
     [releases]
-    changelog = "docs/releases.md"          # 1 つの Markdown に「## v1.2.3 (日付)」の見出しで全部の版 (おすすめ)
-    notes = "docs/releases/{tag}.md"         # 版ごとのリリースノート (Markdown)
-    list = "docs/releases/releases.txt"      # 「タグ 日付」の行の一覧 (日付を決めたいとき)
-    history = "docs/history.html"            # <h2 id="v1.2.3">1.2.3 (日付)</h2><ul>…</ul> の並びから作る
-    history_base = "docs/ja/"                # history の中の相対リンクの基準
-    asset_note = "macOS 10.14 以降"
+    changelog = "docs/releases.md"          # one Markdown file with every version under "## v1.2.3 (date)" headings (recommended)
+    notes = "docs/releases/{tag}.md"         # release notes per version (Markdown)
+    list = "docs/releases/releases.txt"      # lines of "tag date" (when you want to set the dates)
+    history = "docs/history.html"            # built from a series of <h2 id="v1.2.3">1.2.3 (date)</h2><ul>…</ul>
+    history_base = "docs/ja/"                # base for relative links inside history
+    asset_note = "macOS 10.14 or later"
 
-## リリース
+## Releases
 
-配るファイル (DMG など) は git に入れず、サーバーの `/<name>/releases/download/<tag>/` に置く (最新版は `releases/latest/download/` にも)。
-そこにあるファイルと、上の `[releases]` の設定・git のタグから、`releases/` のページを作る。置いたあとは `git push` するか `gitcodes build <name>`。
+Keep download files (DMGs and so on) out of git. Put them in `/<name>/releases/download/<tag>/` on the server, and the latest version in `releases/latest/download/` too.
+The `releases/` pages are built from those files, the `[releases]` settings above and the git tags. After uploading, `git push` or run `gitcodes build <name>`.
 
     rsync -a MyApp-1.2.3.dmg gitcodes:<webroot>/<name>/releases/download/v1.2.3/
 
-## サイト本体 (紹介ページ・docs・img など)
+## The site itself (introduction page, docs, img, etc.)
 
-`/<name>/` の `index.html`・`docs/`・`img/icon.png` (アイコン) などは、これまでどおりプロジェクトが rsync で置く。
-**GitCodes が作るフォルダを消さないように、rsync には次を付ける:**
+Projects still upload `index.html`, `docs/`, `img/icon.png` (the icon) and so on under `/<name>/` with rsync, as before.
+**Add these options to rsync so it doesn't delete the folders GitCodes builds:**
 
-    rsync -a --delete --exclude source --exclude releases --exclude issues <サイト>/ gitcodes:<webroot>/<name>/
+    rsync -a --delete --exclude source --exclude releases --exclude issues <site>/ gitcodes:<webroot>/<name>/
 
-サイトが無いプロジェクトは、`/<name>/` を開くと `source/` へ送られる。
+For a project without a site, opening `/<name>/` redirects to `source/`.
 
-一番上のページと同じ共通のフッターが、`index.html` と `en/index.html` の `</body>` の前に自動で入る
-(元のページに目印 `<!-- gitcodes:footer --><!-- /gitcodes:footer -->` を置いておくと、そこに入る)。
-rsync したあとは `ssh gitcodes gitcodes portal` で入れ直す。
+The same shared footer as the top page is inserted automatically before `</body>` in `index.html` and `en/index.html`.
+If the page contains the marker `<!-- gitcodes:footer --><!-- /gitcodes:footer -->`, the footer goes there instead.
+After an rsync, run `ssh gitcodes gitcodes portal` to insert it again.
 
-## 見た目を変えたいとき
+## Changing the look
 
-`gitcodes.css` や `gitcodes.py` を直して `gitcodes build-all`。全プロジェクトが同じ形で作り直される。
+Edit `gitcodes.css` or `gitcodes.py`, then run `gitcodes build-all`. Every project is rebuilt in the same layout.
 
-## ライセンス
+## Note
 
-MIT License (`LICENSE`)。
+The pages GitCodes builds are in Japanese only for now (no language switch).
+
+## License
+
+MIT License (`LICENSE`).

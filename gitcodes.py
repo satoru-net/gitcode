@@ -23,7 +23,7 @@
   issues/                   issues = "page" のときだけ
 そのほか (サイト本体・docs・img・releases/download・appcast.xml) には触らない。
 
-設定は、リポジトリの一番上の .gitcodes.toml と、サーバーの projects/<name>.toml (こちらが優先)。README.md を参照。
+設定は、リポジトリの一番上の .gitcodes.toml と、サーバーの projects/<name>.toml (こちらが優先)。README.ja.md (英語は README.md) を参照。
 """
 import fcntl, hashlib, html, json, os, re, shutil, subprocess, sys, time, tomllib
 from urllib.parse import quote, unquote
