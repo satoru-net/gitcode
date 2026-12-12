@@ -405,22 +405,52 @@ class History:
         h, s, t = git('log', '-1', '--format=%h%x00%s%x00%ct', ref).rstrip('\n').split('\x00')
         self.head = (h, s, minute(t))
         self.count = int(git('rev-list', '--count', ref).strip())
-        # 各ファイル・フォルダの最後のコミット (1 回の git log で集める)
-        self.last = {}
-        cur = None
-        for line in git('log', '--format=%x01%h%x00%s%x00%ct', '--name-only', ref).split('\n'):
-            if line.startswith('\x01'):
-                h, s, t = line[1:].split('\x00')
-                cur = (h, s, minute(t))
-            elif line and cur:
-                parts = line.split('/')
-                for i in range(1, len(parts) + 1):
-                    self.last.setdefault('/'.join(parts[:i]), cur)
+        self.last = self.last_commits(git, ref)
         self.commits = []   # (短いハッシュ, 件名, 名前, 日時)
         for line in git('log', '-300', '--format=%h%x00%s%x00%an%x00%ct', ref).split('\n'):
             if line:
                 h, s, a, t = line.split('\x00')
                 self.commits.append((h, s, a, time.strftime('%Y-%m-%d %H:%M', time.localtime(int(t)))))
+
+    @staticmethod
+    def last_commits(git, ref):
+        """各ファイル・フォルダの最後のコミット。git log -- <path> (GitHub の一覧) と同じ数え方で、
+        合流 (マージ) では、中身が同じ親のほうだけをたどる。履歴ごと取りこんだソースは、元の作者のコミットが出る"""
+        def up(names):   # ファイルと、それが入っているフォルダ
+            r = set()
+            for p in names:
+                while p and p not in r:
+                    r.add(p)
+                    p = p.rpartition('/')[0]
+            return r
+        last, todo = {}, {}
+        recs = []
+        for rec in git('log', '--topo-order', '-z', '--format=%x01%H%x02%T%x02%P%x02%h%x02%s%x02%ct%x02', '--name-only', ref).split('\x01')[1:]:
+            full, tree, ps, h, s, t, names = rec.split('\x02', 6)
+            recs.append((full, tree, ps.split(), (h, s, minute(t)), [x for x in names.replace('\n', '\0', 1).split('\0') if x]))
+        trees = {r[0]: r[1] for r in recs}
+        todo[recs[0][0]] = up(x for x in git('ls-tree', '-r', '-z', '--name-only', ref).split('\0') if x)
+        for full, tree, ps, cur, names in recs:
+            left = todo.pop(full, None)
+            if not left:
+                continue
+            for p in ps:
+                if len(ps) > 1:
+                    if p not in trees:
+                        continue
+                    names = [x for x in git('diff-tree', '-r', '-z', '--name-only', trees[p], tree).split('\0') if x]
+                changed = up(names) & left
+                left -= changed
+                if left and p in trees:
+                    if len(left) > len(todo.get(p, ())):
+                        left |= todo.get(p, set())
+                        todo[p] = left
+                    else:
+                        todo[p] |= left
+                left = changed
+            for p in left:
+                last[p] = cur
+        return last
 
     def filtered(self, git, ref, hides):
         self.last, self.commits, self.count, self.head = {}, [], 0, None
