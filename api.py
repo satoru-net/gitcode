@@ -66,6 +66,7 @@ HELP = f'''GitCodes API — {API}/
   設定 (表示名・説明・リリースノートの場所など) は、リポジトリの一番上の .gitcodes.toml に書く:
     title = "My App" / summary = "ひとこと" / description = "説明" / license = "MIT License" / group = "見出し"
     [releases] changelog = "docs/releases.md"   (Markdown。「## v1.2.3 (2026-12-01)」の見出しごとに、その版の変更点)
+    private = ["secret", "*/original"]   (git には入れたまま公開しないフォルダ。public = ["demo/original"] でその中の一部だけ公開。履歴も出さなくなる)
   公開されるものに、サーバーのアドレスやトークンを書かないこと。
 '''
 

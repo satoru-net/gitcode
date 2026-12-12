@@ -124,6 +124,25 @@ Put a `.gitcodes.toml` at the top of the repository. The same keys in `projects/
     history_base = "docs/ja/"                # base for relative links inside history
     asset_note = "macOS 10.14 or later"
 
+## Private folders
+
+Keep a folder (or file) in git without publishing it. On the server:
+
+    gitcodes private <name> secret/             # do not publish
+    gitcodes private <name> '*/original'        # * matches one name, ** any depth
+    gitcodes public  <name> demo/original       # publish just this one, inside what the rules above hide
+    gitcodes private <name>                     # show the current rules
+
+You can also write `private = ["secret", "*/original"]` and `public = ["demo/original"]` in `.gitcodes.toml` (it cannot unhide what the server side made private).
+Paths start at the top of the repository (use `**/secret` for any depth). The deepest rule wins; at the same depth, a rule without `*` wins.
+
+- Left out of: pages, Raw, the ZIP, `git clone` and code search. Commits that only touch private folders are not listed either
+- `git clone` of a project with private folders is a single commit with no history (the history and tags still hold the earlier contents)
+- `.gitcodes.toml` itself is published. To keep even the folder names secret, use `gitcodes private` (server side)
+- Names written in the subjects of public commits or in other files are not removed
+- **If you also push to GitHub or elsewhere, everything shows there.** Only the GitCodes site hides it
+- Anything already published stays with whoever cloned or copied it
+
 ## Releases
 
 Keep download files (DMGs and so on) out of git. Put them in `/<name>/releases/download/<tag>/` on the server, and the latest version in `releases/latest/download/` too.

@@ -8,6 +8,8 @@
   gitcodes portal           一番上のページ (プロジェクトの一覧) だけ作り直す
   gitcodes popular [--all]  アクセスログからプロジェクトごとの PV (ページの表示回数) を数え直して、一番上のページを作り直す (site.toml の access_log)
   gitcodes list             プロジェクトの一覧
+  gitcodes private <name> [フォルダ]  そのフォルダ (かファイル) を公開しない (git には入れたまま)。フォルダを書かなければ、いまの設定を出す
+  gitcodes public <name> <フォルダ>   公開にもどす
   gitcodes requests [--all] API の申請の一覧 (承認待ち)
   gitcodes approve <id>     申請を承認する (そのトークンで、そのプロジェクトに送れるようになる) / deny <id> / revoke <id>
   gitcodes token <name>     申請なしで、プロジェクトのトークンを出す
@@ -25,7 +27,7 @@
 
 設定は、リポジトリの一番上の .gitcodes.toml と、サーバーの projects/<name>.toml (こちらが優先)。README.ja.md (英語は README.md) を参照。
 """
-import fcntl, hashlib, html, json, os, re, shutil, subprocess, sys, time, tomllib
+import fcntl, hashlib, html, json, os, re, shutil, subprocess, sys, time, tomllib, unicodedata
 from urllib.parse import quote, unquote
 
 HOME = os.path.dirname(os.path.realpath(__file__))
@@ -355,9 +357,51 @@ class Git:
             self._batch = None
 
 
+def glob_re(pat):
+    """フォルダ・ファイルの書き方 (リポジトリの一番上から。* は 1 つの名前の中、** は何階層でも) を正規表現に"""
+    segs = [x for x in unicodedata.normalize('NFC', pat).strip().split('/') if x not in ('', '.')]
+    if not segs or '..' in segs:
+        raise RuntimeError(f'private / public に書けないパスです: {pat!r}')
+    out = ''
+    for i, x in enumerate(segs):
+        last = i == len(segs) - 1
+        if x == '**':
+            out += '.+' if last else '(?:[^/]+/)*'
+        else:
+            out += ''.join('[^/]*' if c == '*' else '[^/]' if c == '?' else re.escape(c) for c in x) + ('' if last else '/')
+    return re.compile(out, re.S)
+
+
+class Rules:
+    """公開しないフォルダ (private) と、その中で公開するもの (public)。いちばん深い所の設定が勝つ。
+    同じ深さなら、* を使わずに書いたほうが勝ち、それも同じなら公開しない"""
+    def __init__(self, private, public):
+        for k, v in (('private', private), ('public', public)):
+            if not isinstance(v, list) or not all(isinstance(x, str) for x in v):
+                raise RuntimeError(f'{k} は ["フォルダ", …] の形で書いてください')
+        self.private = private
+        wild = lambda x: '*' in x or '?' in x
+        # (当たったら隠すか, 正規表現) を、勝つ順に
+        self.order = [[(hide, glob_re(x)) for x in v if wild(x) == w] for w in (False, True) for hide, v in ((True, private), (False, public))]
+
+    def hides(self, path):
+        if not self.private:
+            return False
+        parts = unicodedata.normalize('NFC', path).split('/')
+        for i in range(len(parts), 0, -1):
+            p = '/'.join(parts[:i])
+            for group in self.order:
+                for hide, x in group:
+                    if x.fullmatch(p):
+                        return hide
+        return False
+
+
 class History:
-    """コミットの情報 (ページに出す分だけ)"""
-    def __init__(self, git, ref):
+    """コミットの情報 (ページに出す分だけ)。hides(path) が真のファイルだけのコミットは、件名も出さない"""
+    def __init__(self, git, ref, hides=None):
+        if hides:
+            return self.filtered(git, ref, hides)
         h, s, t = git('log', '-1', '--format=%h%x00%s%x00%ct', ref).rstrip('\n').split('\x00')
         self.head = (h, s, minute(t))
         self.count = int(git('rev-list', '--count', ref).strip())
@@ -378,6 +422,25 @@ class History:
                 h, s, a, t = line.split('\x00')
                 self.commits.append((h, s, a, time.strftime('%Y-%m-%d %H:%M', time.localtime(int(t)))))
 
+    def filtered(self, git, ref, hides):
+        self.last, self.commits, self.count, self.head = {}, [], 0, None
+        for rec in git('log', '-m', '--first-parent', '-z', '--format=%x01%h%x02%s%x02%an%x02%ct%x02', '--name-only', ref).split('\x01')[1:]:
+            h, s, a, t, names = rec.split('\x02', 4)
+            names = [x for x in names.replace('\n', '\0', 1).split('\0') if x]
+            shown = [x for x in names if not hides(x)]
+            if names and not shown:
+                continue
+            cur = (h, s, minute(t))
+            self.head = self.head or cur
+            self.count += 1
+            for p in shown:
+                parts = p.split('/')
+                for i in range(1, len(parts) + 1):
+                    self.last.setdefault('/'.join(parts[:i]), cur)
+            if len(self.commits) < 300:
+                self.commits.append((h, s, a, time.strftime('%Y-%m-%d %H:%M', time.localtime(int(t)))))
+        self.head = self.head or ('', '', '')
+
 
 class Project:
     def __init__(self, name):
@@ -392,6 +455,7 @@ class Project:
         self.branch = None
         self.files, self.dirs, self.hist = {}, {'': set()}, None
         self.releases = []
+        self.rules = []   # 公開しないフォルダの設定 (サーバー側・リポジトリ側)
 
     # ---- 設定 ----
     def load(self):
@@ -422,6 +486,8 @@ class Project:
             try:
                 repo_cfg = tomllib.loads(g('show', f'{want}:.gitcodes.toml'))
             except tomllib.TOMLDecodeError as e:
+                if re.search(r'^\s*["\']?private\b', g('show', f'{want}:.gitcodes.toml'), re.M):   # 読めないまま作ると、公開しないはずのものが出てしまう
+                    raise RuntimeError(f'.gitcodes.toml が読めません ({e})。private の設定があるので、ページは前のままにします')
                 print(f'gitcodes: .gitcodes.toml が読めません ({e})。無視します')
         for src in (repo_cfg, server):
             for k, v in src.items():
@@ -431,7 +497,17 @@ class Project:
                     cfg[k] = v
         cfg['branch'] = want
         self.cfg = cfg
+        # 公開しないフォルダ: サーバー側とリポジトリ側の両方を合わせる。サーバー側で決めたものは、リポジトリ側からは公開にできない
+        pub = server.get('public', [])
+        self.rules = [Rules(server.get('private', []), pub), Rules(repo_cfg.get('private', []), repo_cfg.get('public', []) + pub)]
         return True
+
+    @property
+    def has_private(self):
+        return any(x.private for x in self.rules)
+
+    def hides(self, path):
+        return any(x.hides(path) for x in self.rules)
 
     @property
     def icon(self):
@@ -738,13 +814,16 @@ class Project:
     # ---- ソースのページ ----
     def scan(self):
         g = self.git
-        self.hist = History(g, self.branch)
-        self.files, self.dirs = {}, {'': set()}
+        self.hist = History(g, self.branch, self.hides if self.has_private else None)
+        self.files, self.dirs, self.hidden = {}, {'': set()}, []
         for line in g('ls-tree', '-r', '-z', '--full-tree', self.branch).split('\0'):
             if not line:
                 continue
             meta, path = line.split('\t', 1)
             mode, typ, sha = meta.split()
+            if self.hides(path):
+                self.hidden.append(path)
+                continue
             if typ == 'blob':
                 self.files[path] = (mode, sha)
             elif typ == 'commit':
@@ -761,17 +840,33 @@ class Project:
         g = self.git
         self.tree = g('rev-parse', f'{self.branch}^{{tree}}').strip()
         self.clone_mode = self.cfg['clone']
+        if self.has_private:
+            # 履歴とタグには前の中身が残っているので、公開するのはいつも「いまの公開するものだけ」の 1 コミット
+            self.clone_mode = 'snapshot'
+            if self.hidden:
+                index = os.path.join(STORE, self.name + '.index')
+                env = dict(ENV, GIT_INDEX_FILE=index)
+                g('read-tree', self.branch, env=env)
+                zero = '0' * len(self.tree)
+                subprocess.run(['git', '--git-dir', g.dir, 'update-index', '-z', '--index-info'], input=''.join(f'0 {zero}\t{x}\0' for x in self.hidden).encode(),
+                               capture_output=True, check=True, env=env)
+                self.tree = g('write-tree', env=env).strip()
+                os.remove(index)
+            left = [x for x in g('ls-tree', '-r', '-z', '--name-only', self.tree).split('\0') if x]
+            if set(left) != set(self.files):   # 念のため: 公開するものと 1 つでも違えば作らない
+                raise RuntimeError('公開しないフォルダを取り除けませんでした。ページは前のままです')
+            print(f'gitcodes: 公開しないフォルダの設定で {len(self.hidden)} 個のファイルを除きました (clone 用は履歴なしの 1 コミット)')
         if not REDACT:
             return
         hits = set()
         for w in REDACT:
-            for x in g('grep', '-l', '-z', '-I', '-F', '-e', w, self.branch, check=False).split('\0'):
+            for x in g('grep', '-l', '-z', '-I', '-F', '-e', w, self.tree, check=False).split('\0'):
                 if x:
                     hits.add(x.split(':', 1)[1])
         if hits:
             index = os.path.join(STORE, self.name + '.index')
             env = dict(ENV, GIT_INDEX_FILE=index)
-            g('read-tree', self.branch, env=env)
+            g('read-tree', self.tree, env=env)
             for path in sorted(hits):
                 mode, sha = self.files[path]
                 data = g.blob(sha)
@@ -840,7 +935,7 @@ class Project:
                 cur = days.setdefault(day(t), [0, 0]) if not who or a in who else None
                 if cur:
                     cur[0] += 1
-            elif line and cur:
+            elif line and cur and not self.hides(line):
                 cur[1] += 1
         write(os.path.join(out, 'activity.json'), json.dumps(days, sort_keys=True))
 
@@ -936,7 +1031,7 @@ class Project:
                                  'date': day(max(os.path.getmtime(os.path.join(d, f)) for f in files)), 'notes': ''}
 
         def show(path):
-            return g('show', f'{b}:{path}') if path and g.ok('cat-file', '-e', f'{b}:{path}') else None
+            return g('show', f'{b}:{path}') if path and not self.hides(path) and g.ok('cat-file', '-e', f'{b}:{path}') else None
         text = show(rc.get('list'))   # 「タグ 日付 …」の行
         if text:
             for line in text.split('\n'):
@@ -1269,7 +1364,11 @@ def listed():
     ps = []
     for n in projects():
         p = Project(n)
-        p.load()
+        try:
+            p.load()
+        except RuntimeError as e:   # 1 つの設定の間違いで、ほかのプロジェクトまで止めない
+            print(f'gitcodes: {n}: {e}')
+            continue
         if not p.cfg.get('hidden') and os.path.isdir(os.path.join(p.root, 'source')):
             ps.append(p)
     ps.sort(key=lambda p: (p.cfg['order'], p.name))
@@ -1498,6 +1597,54 @@ def cmd_build(name):
         build_portal()
 
 
+def cmd_private(name, path, hide):
+    """フォルダを公開しない / 公開にもどす。設定はサーバーの projects/<name>.toml の private・public (公開されない)"""
+    p = Project(name)
+    if not p.load():
+        raise SystemExit(f'{name}: まだ何も push されていません')
+    f = os.path.join(HOME, 'projects', name + '.toml')
+    text = open(f, encoding='utf-8').read() if os.path.exists(f) else f'# {name} (サーバー側の設定。リポジトリの .gitcodes.toml より優先)\n'
+    conf = tomllib.loads(text)
+    priv, pub = list(conf.get('private', [])), list(conf.get('public', []))
+    if path is None:
+        print(f'公開しない: {", ".join(priv) or "なし"}\nその中で公開する: {", ".join(pub) or "なし"}')
+        p.scan()
+        print(f'いま公開していないファイル: {len(p.hidden)} 個 (リポジトリの .gitcodes.toml の分も含む)')
+        return
+    path = path.strip('/')
+    glob_re(path)
+    a, b = (priv, pub) if hide else (pub, priv)
+    b[:] = [x for x in b if x.strip('/') != path]
+    if not hide:
+        a[:] = [x for x in a if x.strip('/') != path]
+    if (hide or Rules(priv, pub).hides(path)) and path not in [x.strip('/') for x in a]:   # 公開にもどすときは、ほかの設定で隠れているときだけ public に足す
+        a.append(path)
+    for k, v in (('private', priv), ('public', pub)):
+        line = f'{k} = {json.dumps(v, ensure_ascii=False)}\n' if v else ''
+        text, n = re.subn(rf'^{k}[ \t]*=[ \t]*\[(?:[^\]"\']|"[^"]*"|\'[^\']*\')*\][^\n]*\n?', lambda m: line, text, flags=re.M)
+        if not n and line:   # 最初の [表] より前に入れる
+            m = re.search(r'^\[', text, re.M)
+            i = m.start() if m else len(text)
+            head = text[:i]
+            text = head + ('' if not head or head.endswith('\n') else '\n') + line + text[i:]
+    new = tomllib.loads(text)   # 書く前に、思ったとおりに読めるか確かめる
+    if {k: v for k, v in new.items() if k not in ('private', 'public')} != {k: v for k, v in conf.items() if k not in ('private', 'public')} or (new.get('private', []), new.get('public', [])) != (priv, pub):
+        raise SystemExit(f'{f} を書きかえられませんでした。手で直してください')
+    os.makedirs(os.path.dirname(f), exist_ok=True)
+    with open(f + '.new', 'w', encoding='utf-8') as fp:
+        fp.write(text)
+    os.replace(f + '.new', f)
+    p = Project(name)
+    p.load()
+    p.scan()
+    hit = [x for x in [*p.files, *p.hidden] if glob_re(path).fullmatch(x) or any(glob_re(path).fullmatch('/'.join(x.split('/')[:i])) for i in range(1, x.count('/') + 1))]
+    if not hit:
+        print(f'注意: {path} に当たるファイルは、いまはありません (一番上からのパスで書きます。どの階層でもなら **/{path})')
+    elif not hide and any(p.hides(x) for x in hit):
+        print('注意: まだ公開されないファイルがあります (リポジトリの .gitcodes.toml か、ほかの設定で隠れています)')
+    cmd_build(name)
+
+
 def cmd_api(a):
     """API の申請とトークン (持ち主がサーバーで使う)"""
     import api
@@ -1544,6 +1691,10 @@ def main():
         cmd_init(a[1])
     elif a[:1] == ['build'] and len(a) == 2:
         cmd_build(a[1])
+    elif a[:1] == ['private'] and len(a) in (2, 3):
+        cmd_private(a[1], a[2] if len(a) == 3 else None, True)
+    elif a[:1] == ['public'] and len(a) == 3:
+        cmd_private(a[1], a[2], False)
     elif a == ['build-all']:
         for n in projects():
             Project(n).build()

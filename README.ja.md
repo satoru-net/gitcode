@@ -124,6 +124,25 @@ push すると次ができる (一番上のページの一覧にも載る):
     history_base = "docs/ja/"                # history の中の相対リンクの基準
     asset_note = "macOS 10.14 以降"
 
+## 公開しないフォルダ
+
+git には入れたまま、フォルダ (かファイル) ごとに公開・非公開を決められる。サーバーで:
+
+    gitcodes private <name> secret/             # 公開しない
+    gitcodes private <name> '*/original'        # * は 1 つの名前、** は何階層でも
+    gitcodes public  <name> demo/original       # 上の設定で隠れている中の、これだけは公開する
+    gitcodes private <name>                     # いまの設定を見る
+
+`.gitcodes.toml` に `private = ["secret", "*/original"]`・`public = ["demo/original"]` と書いてもよい (サーバー側で公開しないと決めたものは、こちらからは公開にできない)。
+パスはリポジトリの一番上から書く (どの階層でもなら `**/secret`)。深い所の設定が勝ち、同じ深さなら `*` を使わないほうが勝つ。
+
+- 出さないもの: ページ・Raw・ZIP・`git clone`・コードの検索。そのフォルダだけを変えたコミットは、件名も出さない
+- 設定があるプロジェクトの `git clone` は、履歴なしの 1 コミットになる (履歴とタグには前の中身が残っているため)
+- `.gitcodes.toml` 自体は公開される。フォルダの名前も知られたくないときは、`gitcodes private` (サーバー側) を使う
+- 公開するコミットの件名やほかのファイルに書いた名前までは消えない
+- **GitHub など、ほかの場所にも push しているなら、そちらには全部出る**。隠れるのは GitCodes のサイトだけ
+- いちど公開したものは、すでに clone やコピーをした人の手元に残る
+
 ## リリース
 
 配るファイル (DMG など) は git に入れず、サーバーの `/<name>/releases/download/<tag>/` に置く (最新版は `releases/latest/download/` にも)。
